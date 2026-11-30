@@ -15,7 +15,7 @@ export default function MinddoSplashScreen({ isFadingOut = false }) {
   return (
     <div
       id="minddo-splash-screen"
-      className={`fixed inset-0 z-[9999] flex flex-col items-center justify-center select-none touch-none overscroll-none transition-all duration-350 ease-out ${
+      className={`fixed inset-0 z-[9999] flex flex-col items-center justify-center overflow-hidden select-none touch-none overscroll-none transition-all duration-350 ease-out ${
         isFadingOut
           ? "opacity-0 scale-[0.985] pointer-events-none"
           : "opacity-100 scale-100"

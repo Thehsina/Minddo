@@ -1,8 +1,10 @@
 import React, { createContext, useContext, useEffect, useState, useCallback } from "react";
 import { supabase, isSupabaseConfigured, getCurrentUser } from "./supabase";
+import { isDemoUser, setDemoActive } from "./demo/demoSession";
 
 const AuthContext = createContext({
   user: null,
+  isDemo: false,
   loading: true,
   isInitialized: false,
   checkAuth: async () => null,
@@ -19,10 +21,14 @@ export function AuthProvider({ children }) {
     try {
       const currentUser = await getCurrentUser();
       setUser(currentUser);
+      if (!currentUser) {
+        setDemoActive(false);
+      }
       return currentUser;
     } catch (err) {
       console.error("Auth verification error in AuthProvider:", err);
       setUser(null);
+      setDemoActive(false);
       return null;
     } finally {
       setLoading(false);
@@ -40,7 +46,11 @@ export function AuthProvider({ children }) {
     if (isSupabaseConfigured && supabase) {
       const { data } = supabase.auth.onAuthStateChange((_event, session) => {
         if (active) {
-          setUser(session?.user ?? null);
+          const nextUser = session?.user ?? null;
+          setUser(nextUser);
+          if (!nextUser) {
+            setDemoActive(false);
+          }
           setLoading(false);
           setIsInitialized(true);
         }
@@ -55,6 +65,7 @@ export function AuthProvider({ children }) {
   }, [checkAuth]);
 
   const signOut = useCallback(async () => {
+    setDemoActive(false);
     if (!isSupabaseConfigured || !supabase) {
       localStorage.removeItem("tm.local_user");
       setUser(null);
@@ -64,10 +75,13 @@ export function AuthProvider({ children }) {
     setUser(null);
   }, []);
 
+  const isDemo = isDemoUser(user);
+
   return (
     <AuthContext.Provider
       value={{
         user,
+        isDemo,
         loading,
         isInitialized,
         checkAuth,

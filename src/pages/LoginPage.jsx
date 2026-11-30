@@ -1,10 +1,12 @@
 import { useState, useEffect } from "react";
+import { useDispatch } from "react-redux";
 import { supabase, isSupabaseConfigured, getCurrentUser } from "../supabase";
 import { useNavigate, useLocation } from "react-router-dom";
-import { CheckCircle2, LogIn, UserPlus, ArrowRight } from "lucide-react";
+import { CheckCircle2, LogIn, UserPlus, ArrowRight, Sparkles } from "lucide-react";
 import BrandWordmark from "../components/BrandWordmark";
-import { useSplash } from "../SplashContext";
+import { useSplash, SPLASH_ANIMATION_DURATION } from "../SplashContext";
 import { useAuth } from "../AuthContext";
+import { startSupabaseDemoSession } from "../demo/demoSession";
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -65,9 +67,10 @@ const friendlyAuthError = (messageOrCode) => {
 };
 
 export default function LoginPage() {
+  const dispatch = useDispatch();
   const navigate = useNavigate();
   const location = useLocation();
-  const { triggerSplashTransition } = useSplash();
+  const { triggerSplashTransition, showSplash, hideSplash } = useSplash();
   const { setUser } = useAuth();
   const fromPath = location.state?.from?.pathname || "/dashboard";
 
@@ -78,6 +81,7 @@ export default function LoginPage() {
   const [errors, setErrors] = useState({});
   const [authError, setAuthError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [demoLoading, setDemoLoading] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -140,8 +144,8 @@ export default function LoginPage() {
         setUser(localUser);
       }
 
-      // Show splash screen transition after login or sign-in
-      triggerSplashTransition(fromPath || "/dashboard");
+      // Show full splash screen animation once after login or sign-in
+      await triggerSplashTransition(fromPath || "/dashboard", SPLASH_ANIMATION_DURATION);
       return;
     }
 
@@ -184,8 +188,8 @@ export default function LoginPage() {
         setUser(authUser);
       }
 
-      // Show splash screen transition after login or sign-in
-      triggerSplashTransition(fromPath || "/dashboard");
+      // Show full splash screen animation once after login or sign-in
+      await triggerSplashTransition(fromPath || "/dashboard", SPLASH_ANIMATION_DURATION);
     } catch (err) {
       setAuthError(friendlyAuthError(err.code || err.message || err.toString()));
     } finally {
@@ -197,6 +201,29 @@ export default function LoginPage() {
     setIsLogin(!isLogin);
     setErrors({});
     setAuthError("");
+  };
+
+  const handleExploreDemo = async () => {
+    setErrors({});
+    setAuthError("");
+    setDemoLoading(true);
+    showSplash();
+    try {
+      const animTimer = new Promise((resolve) => setTimeout(resolve, SPLASH_ANIMATION_DURATION));
+      const [demoUser] = await Promise.all([
+        startSupabaseDemoSession(dispatch),
+        animTimer,
+      ]);
+      if (demoUser && setUser) {
+        setUser(demoUser);
+      }
+      navigate("/dashboard", { replace: true });
+    } catch (err) {
+      setAuthError(friendlyAuthError(err?.code || err?.message || err?.toString()));
+    } finally {
+      hideSplash();
+      setDemoLoading(false);
+    }
   };
 
   return (
@@ -315,6 +342,16 @@ export default function LoginPage() {
               <span className="px-3 text-sm text-gray-400">Or</span>
               <div className="flex-grow border-t border-gray-300"></div>
             </div>
+
+            <button
+              type="button"
+              onClick={handleExploreDemo}
+              disabled={loading || demoLoading}
+              className="w-full flex items-center justify-center gap-2 rounded-xl border border-[#703ceb]/30 bg-[#703ceb]/10 hover:bg-[#703ceb]/15 dark:bg-[#703ceb]/15 dark:hover:bg-[#703ceb]/25 text-[#703ceb] dark:text-[#b794ff] font-semibold py-3 transition-colors cursor-pointer disabled:opacity-60"
+            >
+              <Sparkles size={18} />
+              <span>{demoLoading ? "Starting Demo..." : "Explore Demo"}</span>
+            </button>
 
             <button
               type="button"

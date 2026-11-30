@@ -1,7 +1,7 @@
 // src/redux/notesSlice.js
 import { createSlice } from "@reduxjs/toolkit";
-import { supabase, isSupabaseConfigured, getCurrentUser } from "../supabase";
-import { normalizeAttachments } from "../utils/noteAttachments";
+import { supabase, isSupabaseConfigured, getCurrentUser } from "../supabase.js";
+import { normalizeAttachments } from "../utils/noteAttachments.js";
 
 const sanitizeNote = (note = {}) => ({
   id: note.id,

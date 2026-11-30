@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from "react";
-import { BrowserRouter, Routes, Route, Navigate, useNavigate, useLocation } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate, useNavigate } from "react-router-dom";
 import { useDispatch } from "react-redux";
 
 import LoginPage from "./pages/LoginPage";
@@ -21,16 +21,17 @@ import Layout from "./components/Layout";
 import MinddoSplashScreen from "./components/MinddoSplashScreen";
 import { ThemeProvider } from "./ThemeContext";
 import { AuthProvider, useAuth } from "./AuthContext";
-import { SplashProvider, useSplash } from "./SplashContext";
+import { SplashProvider, useSplash, SPLASH_ANIMATION_DURATION } from "./SplashContext";
 import { fetchUserProfile } from "./redux/profileSlice";
+import { isDemoUser, setDemoActive, loadDemoDataFromSupabase } from "./demo/demoSession";
 
 import ErrorBoundary from "./components/ErrorBoundary";
 
 function AppContent() {
   const { checkAuth } = useAuth();
-  const { triggerSplashTransition, hideSplash } = useSplash();
+  const { hideSplash } = useSplash();
   const dispatch = useDispatch();
-  const location = useLocation();
+  const navigate = useNavigate();
 
   const startupDoneRef = useRef(false);
 
@@ -39,7 +40,7 @@ function AppContent() {
 
     if (startupDoneRef.current) return;
 
-    // Detect if this is an in-app page refresh (reload) vs fresh app open
+    // Detect if this is an in-app page refresh (reload) vs fresh app open (including mobile PWA launch)
     const isPageReload = (() => {
       try {
         const navEntries = typeof performance !== "undefined" && performance.getEntriesByType ? performance.getEntriesByType("navigation") : [];
@@ -49,67 +50,72 @@ function AppContent() {
         if (typeof performance !== "undefined" && performance.navigation) {
           return performance.navigation.type === 1;
         }
-      } catch (_) {}
+      } catch {
+        // ignore performance navigation read errors
+      }
       return Boolean(sessionStorage.getItem("minddo_app_loaded"));
     })();
 
-    // 5000ms on fresh app open, but a fast ~1200ms on refresh so it feels fast and responsive
-    const MIN_SPLASH_DURATION = isPageReload ? 1200 : 5000;
-    const timerPromise = new Promise((resolve) => setTimeout(resolve, MIN_SPLASH_DURATION));
+    const minSplashDuration = isPageReload ? 1200 : SPLASH_ANIMATION_DURATION;
+    const timerPromise = new Promise((resolve) => setTimeout(resolve, minSplashDuration));
     const safetyTimeout = new Promise((resolve) => setTimeout(() => resolve(null), 8000));
 
     const initializeApp = async () => {
       try {
-        const [resolvedUser] = await Promise.all([
-          Promise.race([checkAuth(), safetyTimeout]),
-          timerPromise,
-        ]);
+        const authAndPreloadPromise = (async () => {
+          const resolvedUser = await Promise.race([checkAuth(), safetyTimeout]);
+          if (!active) return null;
 
-        if (!active) return;
-
-        if (resolvedUser) {
-          try {
-            await dispatch(fetchUserProfile());
-          } catch (e) {
-            console.debug("Non-fatal profile preload info:", e);
+          if (resolvedUser) {
+            if (isDemoUser(resolvedUser)) {
+              setDemoActive(true);
+              try {
+                await loadDemoDataFromSupabase(dispatch);
+              } catch (e) {
+                console.debug("Non-fatal demo preload info:", e);
+              }
+            } else {
+              try {
+                await dispatch(fetchUserProfile());
+              } catch (e) {
+                console.debug("Non-fatal profile preload info:", e);
+              }
+            }
           }
-        }
+
+          return resolvedUser;
+        })();
+
+        const [resolvedUser] = await Promise.all([authAndPreloadPromise, timerPromise]);
 
         if (!active) return;
 
         const pathname = window.location.pathname;
-        const search = window.location.search;
-        const hash = window.location.hash;
         const publicAuthPaths = ["/", "/login", "/signin", "/signup"];
 
         startupDoneRef.current = true;
         try {
           sessionStorage.setItem("minddo_app_loaded", "true");
-        } catch (_) {}
+        } catch {
+          // ignore storage quota errors
+        }
 
         if (pathname === "/splash") {
-          // Preview route stays on /splash
           hideSplash();
         } else if (resolvedUser) {
-          // Authenticated user:
           if (publicAuthPaths.includes(pathname)) {
-            triggerSplashTransition("/dashboard");
-          } else {
-            // Keep requested deep link
-            hideSplash();
+            navigate("/dashboard", { replace: true });
           }
+          hideSplash();
         } else {
-          // Unauthenticated user:
           if (publicAuthPaths.includes(pathname)) {
             if (pathname !== "/login") {
-              triggerSplashTransition("/login");
-            } else {
-              hideSplash();
+              navigate("/login", { replace: true });
             }
           } else {
-            // Protected route requested while unauthenticated
-            triggerSplashTransition("/login");
+            navigate("/login", { replace: true });
           }
+          hideSplash();
         }
       } catch (err) {
         console.error("App initialization error:", err);
@@ -123,7 +129,7 @@ function AppContent() {
     return () => {
       active = false;
     };
-  }, [checkAuth, dispatch, triggerSplashTransition, hideSplash]);
+  }, [checkAuth, dispatch, navigate, hideSplash]);
 
   return (
     <ErrorBoundary>

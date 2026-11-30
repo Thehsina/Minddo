@@ -6,6 +6,7 @@ import {
   createReminderRecord,
   readNotificationSettings,
   readNotifications,
+  readReminders,
   triggerBrowserNotification,
   writeFiredMap,
   readFiredMap,
@@ -72,7 +73,7 @@ export default function ReminderCenter() {
       }
 
       const savedNotifications = readNotifications();
-      const reminderRecords = JSON.parse(localStorage.getItem("tm.reminders") || "[]");
+      const reminderRecords = readReminders();
       for (const record of reminderRecords) {
         const scheduled = new Date(record.scheduledAt || record.createdAt || 0).getTime();
         const key = `saved-reminder-${record.id}`;

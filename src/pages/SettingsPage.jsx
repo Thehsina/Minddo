@@ -3,7 +3,8 @@ import { createPortal } from "react-dom";
 import { useTheme } from "../ThemeContext";
 import { useAuth } from "../AuthContext";
 import { supabase, isSupabaseConfigured } from "../supabase";
-import { useSelector } from "react-redux";
+import { useSelector, useDispatch } from "react-redux";
+import { resetReduxStoreForExit } from "../demo/demoSession";
 import {
   Bell,
   Moon,
@@ -26,7 +27,8 @@ import {
 
 export default function SettingsPage() {
   const { darkMode, toggleDarkMode } = useTheme();
-  const { signOut, user } = useAuth();
+  const { signOut, user, isDemo } = useAuth();
+  const dispatch = useDispatch();
   const profile = useSelector((state) => state.profile || {});
   const navigate = useNavigate();
 
@@ -61,6 +63,14 @@ export default function SettingsPage() {
   const handlePasswordChange = async (e) => {
     if (e) e.preventDefault();
     setPasswordStatus({ type: "", message: "" });
+
+    if (isDemo) {
+      setPasswordStatus({
+        type: "error",
+        message: "Password changes are disabled in Demo Mode.",
+      });
+      return;
+    }
 
     if (!isSupabaseConfigured) {
       setPasswordStatus({
@@ -109,6 +119,13 @@ export default function SettingsPage() {
   };
 
   const handleLogout = async () => {
+    if (isDemo) {
+      await signOut();
+      resetReduxStoreForExit(dispatch);
+      navigate("/login", { replace: true });
+      return;
+    }
+
     try {
       await signOut();
       navigate("/");
@@ -280,10 +297,11 @@ export default function SettingsPage() {
             </div>
             <div className="min-w-0">
               <h3 className="text-xs sm:text-sm font-semibold text-slate-900 dark:text-white leading-tight truncate">
-                Active Session
+                {isDemo ? "Demo Session" : "Active Session"}
               </h3>
               <p className="text-[10px] sm:text-xs text-slate-500 dark:text-slate-400 truncate mt-0.5">
-                Signed in as <span className="font-medium text-slate-700 dark:text-slate-300">{displayName}</span>
+                {isDemo ? "Exploring as " : "Signed in as "}
+                <span className="font-medium text-slate-700 dark:text-slate-300">{displayName}</span>
               </p>
             </div>
           </div>
@@ -294,7 +312,7 @@ export default function SettingsPage() {
             className="inline-flex items-center justify-center gap-1.5 bg-rose-600 hover:bg-rose-700 active:scale-95 text-white font-semibold px-3 py-1.5 sm:px-4 sm:py-2 rounded-xl transition-all shadow-xs shadow-rose-600/25 cursor-pointer text-xs shrink-0"
           >
             <LogOut className="w-3.5 h-3.5" />
-            <span>Logout</span>
+            <span>{isDemo ? "Exit Demo" : "Logout"}</span>
           </button>
         </div>
       </div>

@@ -1,6 +1,6 @@
 // src/redux/profileSlice.js
 import { createSlice, createAsyncThunk } from "@reduxjs/toolkit";
-import { supabase, isSupabaseConfigured, getCurrentUser } from "../supabase";
+import { supabase, isSupabaseConfigured, getCurrentUser } from "../supabase.js";
 
 const isMissingProfileTable = (err) => {
   const message = String(err?.message || "");
@@ -36,6 +36,7 @@ export const fetchUserProfile = createAsyncThunk(
       let dbAvatar = "";
       let dbName = "";
       let dbEmail = user.email || "";
+      let dbBudget;
 
       try {
         const { data, error } = await supabase
@@ -48,6 +49,9 @@ export const fetchUserProfile = createAsyncThunk(
           dbName = data.full_name || "";
           dbEmail = data.email || dbEmail;
           dbAvatar = data.avatar_url || "";
+          if (data.weekly_grocery_budget !== undefined && data.weekly_grocery_budget !== null) {
+            dbBudget = Number(data.weekly_grocery_budget);
+          }
         }
       } catch (err) {
         if (!isMissingProfileTable(err)) {
@@ -73,6 +77,7 @@ export const fetchUserProfile = createAsyncThunk(
         full_name: dbName || metaName || "User",
         email: dbEmail,
         avatar_url: dbAvatar || metaAvatar || localAvatar || "",
+        weekly_grocery_budget: dbBudget,
       };
     } catch (error) {
       return rejectWithValue(error.message || "Failed to load profile.");
@@ -193,6 +198,19 @@ const profileSlice = createSlice({
       try {
         localStorage.setItem("tm.weekly_grocery_budget", String(val));
       } catch (_) {}
+      if (isSupabaseConfigured && supabase) {
+        getCurrentUser()
+          .then((user) => {
+            if (user?.id) {
+              return supabase
+                .from("profiles")
+                .update({ weekly_grocery_budget: val, updated_at: new Date().toISOString() })
+                .eq("id", user.id);
+            }
+            return null;
+          })
+          .catch(() => {});
+      }
     },
     clearProfileStatus(state) {
       state.savedSuccess = false;
@@ -211,6 +229,9 @@ const profileSlice = createSlice({
         state.full_name = action.payload.full_name;
         state.email = action.payload.email;
         state.avatar_url = action.payload.avatar_url;
+        if (action.payload.weekly_grocery_budget !== undefined && !Number.isNaN(action.payload.weekly_grocery_budget)) {
+          state.weekly_grocery_budget = action.payload.weekly_grocery_budget;
+        }
       })
       .addCase(fetchUserProfile.rejected, (state, action) => {
         state.loading = false;

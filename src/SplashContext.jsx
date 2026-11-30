@@ -12,6 +12,8 @@ const SplashContext = createContext({
   hideSplash: () => { },
 });
 
+export const SPLASH_ANIMATION_DURATION = 5200;
+
 export function SplashProvider({ children }) {
   const [splashState, setSplashState] = useState({
     isVisible: true, // Visible immediately on initial app startup
@@ -21,49 +23,63 @@ export function SplashProvider({ children }) {
   const navigate = useNavigate();
   const dispatch = useDispatch();
   const transitionActiveRef = useRef(false);
+  const fadeTimeoutRef = useRef(null);
+
+  const clearFadeTimeout = useCallback(() => {
+    if (fadeTimeoutRef.current) {
+      clearTimeout(fadeTimeoutRef.current);
+      fadeTimeoutRef.current = null;
+    }
+  }, []);
+
+  const showSplash = useCallback(() => {
+    clearFadeTimeout();
+    setSplashState({ isVisible: true, isFadingOut: false });
+  }, [clearFadeTimeout]);
+
+  const hideSplash = useCallback(() => {
+    clearFadeTimeout();
+    setSplashState((prev) => {
+      if (!prev.isVisible) return prev;
+      return { ...prev, isFadingOut: true };
+    });
+    fadeTimeoutRef.current = setTimeout(() => {
+      setSplashState({ isVisible: false, isFadingOut: false });
+      transitionActiveRef.current = false;
+      fadeTimeoutRef.current = null;
+    }, 350);
+  }, [clearFadeTimeout]);
 
   const triggerSplashTransition = useCallback(
-    async (targetPath = "/dashboard", minDuration = 5000) => {
+    async (targetPath = "/dashboard", minDuration = SPLASH_ANIMATION_DURATION) => {
+      if (transitionActiveRef.current) return;
       transitionActiveRef.current = true;
-      // 1. Immediately show splash screen
-      setSplashState({ isVisible: true, isFadingOut: false });
+
+      // 1. Immediately show splash screen while loading
+      showSplash();
 
       // 2. Concurrently preload profile data
       const profilePromise = dispatch(fetchUserProfile()).catch((err) => {
         console.debug("Profile preload non-fatal warning:", err);
       });
 
-      // 3. Minimum display duration so the animated logo plays smoothly
-      const timerPromise = new Promise((resolve) => setTimeout(resolve, minDuration));
+      const timerPromise =
+        minDuration > 0
+          ? new Promise((resolve) => setTimeout(resolve, minDuration))
+          : Promise.resolve();
 
-      // 4. Navigate underneath while covered by splash screen
+      // 3. Navigate underneath while covered by splash screen
       if (targetPath) {
         navigate(targetPath, { replace: true });
       }
 
       await Promise.all([profilePromise, timerPromise]);
 
-      // 5. Smooth fade out transition
-      setSplashState((prev) => ({ ...prev, isFadingOut: true }));
-
-      setTimeout(() => {
-        setSplashState({ isVisible: false, isFadingOut: false });
-        transitionActiveRef.current = false;
-      }, 350);
+      // 4. Hide immediately once loading & full animation finish
+      hideSplash();
     },
-    [navigate, dispatch]
+    [navigate, dispatch, showSplash, hideSplash]
   );
-
-  const showSplash = useCallback(() => {
-    setSplashState({ isVisible: true, isFadingOut: false });
-  }, []);
-
-  const hideSplash = useCallback(() => {
-    setSplashState((prev) => ({ ...prev, isFadingOut: true }));
-    setTimeout(() => {
-      setSplashState({ isVisible: false, isFadingOut: false });
-    }, 350);
-  }, []);
 
   return (
     <SplashContext.Provider

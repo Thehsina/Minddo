@@ -1,6 +1,6 @@
 // src/redux/tasksSlice.js
 import { createSlice } from "@reduxjs/toolkit";
-import { supabase, isSupabaseConfigured, getCurrentUser } from "../supabase";
+import { supabase, isSupabaseConfigured, getCurrentUser } from "../supabase.js";
 
 const tasksSlice = createSlice({
   name: "tasks",
@@ -308,10 +308,8 @@ export const updateTaskStatusFirestore = (taskId, status) => async (dispatch) =>
   const completed = status === "completed";
 
   if (!isSupabaseConfigured) {
-    const localTasks = localStorage.getItem("tm.tasks");
-    let tasks = localTasks ? JSON.parse(localTasks) : [];
-    tasks = tasks.map(t => t.id === taskId ? { ...t, status, completed } : t);
-    localStorage.setItem("tm.tasks", JSON.stringify(tasks));
+    const tasks = readLocalTasks().map(t => t.id === taskId ? { ...t, status, completed } : t);
+    writeLocalTasks(tasks);
     dispatch(updateTask({ id: taskId, status, completed }));
     return;
   }

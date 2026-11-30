@@ -1,4 +1,4 @@
-import { Link, NavLink, useLocation } from "react-router-dom";
+import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import { useState, useEffect } from "react";
 import {
   LayoutDashboard,
@@ -11,11 +11,14 @@ import {
   FileText,
   Settings,
   UserCircle2,
+  LogOut,
 } from "lucide-react";
-import { useSelector } from "react-redux";
+import { useSelector, useDispatch } from "react-redux";
 import { supabase, isSupabaseConfigured, getCurrentUser } from "../supabase";
 import BrandWordmark from "./BrandWordmark";
 import { getAvatarUrl } from "../utils/avatars";
+import { useAuth } from "../AuthContext";
+import { resetReduxStoreForExit } from "../demo/demoSession";
 
 const navLinks = [
   { path: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
@@ -30,6 +33,9 @@ const navLinks = [
 
 export default function Sidebar() {
   const location = useLocation();
+  const navigate = useNavigate();
+  const dispatch = useDispatch();
+  const { user: authUser, isDemo, signOut } = useAuth();
   const profile = useSelector((state) => state.profile || {});
   const [user, setUser] = useState(null);
 
@@ -50,14 +56,28 @@ export default function Sidebar() {
 
     loadUser();
 
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
-      if (active) setUser(session?.user ?? null);
-    });
+    let subscription = null;
+    if (isSupabaseConfigured && supabase) {
+      const { data } = supabase.auth.onAuthStateChange((_event, session) => {
+        if (active) setUser(session?.user ?? null);
+      });
+      subscription = data?.subscription;
+    }
 
-    return () => subscription.unsubscribe();
+    return () => {
+      active = false;
+      if (subscription) subscription.unsubscribe();
+    };
   }, []);
 
-  const displayName = user?.user_metadata?.display_name || user?.user_metadata?.full_name || user?.email?.split('@')[0] || "User";
+  const activeUser = authUser || user;
+  const displayName = activeUser?.user_metadata?.display_name || activeUser?.user_metadata?.full_name || activeUser?.email?.split('@')[0] || "User";
+
+  const handleExitDemo = async () => {
+    await signOut();
+    resetReduxStoreForExit(dispatch);
+    navigate("/login", { replace: true });
+  };
 
   return (
     <aside className="hidden lg:flex flex-col border-b border-slate-200/80 bg-white/75 p-3 backdrop-blur-xl dark:border-slate-800/60 dark:bg-[#121214]/80 lg:h-full lg:w-64 lg:border-b-0 lg:border-r lg:p-4 shrink-0 no-scrollbar overflow-hidden">
@@ -85,6 +105,16 @@ export default function Sidebar() {
 
       {/* User & Settings Dedicated Area */}
       <div className="mt-auto border-t border-slate-200 pt-3 dark:border-slate-800 lg:pt-4 space-y-1">
+        {isDemo && (
+          <button
+            type="button"
+            onClick={handleExitDemo}
+            className="sidebar-item w-full text-amber-700 hover:bg-amber-50 hover:text-amber-800 dark:text-amber-300 dark:hover:bg-amber-500/10 cursor-pointer"
+          >
+            <LogOut className="h-4 w-4 lg:h-5 lg:w-5" />
+            <span className="text-xs lg:text-sm font-semibold">Exit Demo</span>
+          </button>
+        )}
         <NavLink
           to="/settings"
           className={`sidebar-item ${location.pathname === "/settings" ? "active" : ""}`}

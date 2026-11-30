@@ -1,13 +1,24 @@
-import { Link, useLocation } from "react-router-dom";
-import { useSelector } from "react-redux";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+import { useSelector, useDispatch } from "react-redux";
 import BrandWordmark from "./BrandWordmark";
 import NotificationCenter from "./NotificationCenter";
-import { Settings } from "lucide-react";
+import { Settings, LogOut } from "lucide-react";
 import { getAvatarUrl } from "../utils/avatars";
+import { useAuth } from "../AuthContext";
+import { resetReduxStoreForExit } from "../demo/demoSession";
 
 export default function MobileHeader() {
   const location = useLocation();
+  const navigate = useNavigate();
+  const dispatch = useDispatch();
+  const { isDemo, signOut } = useAuth();
   const profile = useSelector((state) => state.profile || {});
+
+  const handleExitDemo = async () => {
+    await signOut();
+    resetReduxStoreForExit(dispatch);
+    navigate("/login", { replace: true });
+  };
 
   // Helper for human-friendly desktop header titles
   const getPageTitle = (path) => {
@@ -39,8 +50,20 @@ export default function MobileHeader() {
           </div>
         </div>
 
-        {/* Header Actions: Reminder, Settings, and Circular Profile Avatar */}
+        {/* Header Actions: Demo Exit (when active), Reminder, Settings, and Circular Profile Avatar */}
         <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+          {isDemo && (
+            <button
+              type="button"
+              onClick={handleExitDemo}
+              className="inline-flex h-8.5 sm:h-9 items-center gap-1.5 rounded-xl border border-amber-300/80 bg-amber-50 px-2.5 text-[11px] sm:text-xs font-semibold text-amber-800 transition hover:bg-amber-100 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300 dark:hover:bg-amber-500/20 shrink-0 cursor-pointer"
+              title="Exit Demo Mode"
+            >
+              <LogOut className="h-3.5 w-3.5" />
+              <span>Exit Demo</span>
+            </button>
+          )}
+
           <NotificationCenter />
 
           <Link

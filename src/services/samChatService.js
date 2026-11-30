@@ -246,8 +246,8 @@ export async function saveMessage({ conversationId, role, content, intentType = 
         .from("sam_conversations")
         .update({ updated_at: nowIso })
         .eq("id", conversationId)
-        .then(() => {})
-        .catch(() => {});
+        .then(() => { })
+        .catch(() => { });
     }
 
     return savedMsg;

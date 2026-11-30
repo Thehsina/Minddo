@@ -38,11 +38,18 @@ export default function Navbar({ title = "Mindo", showBack = false }) {
 
     loadUser();
 
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
-      if (active) setUser(session?.user ?? null);
-    });
+    let subscription = null;
+    if (isSupabaseConfigured && supabase) {
+      const { data } = supabase.auth.onAuthStateChange((_event, session) => {
+        if (active) setUser(session?.user ?? null);
+      });
+      subscription = data?.subscription;
+    }
 
-    return () => subscription.unsubscribe();
+    return () => {
+      active = false;
+      if (subscription) subscription.unsubscribe();
+    };
   }, []);
 
   const displayName = profile.full_name || user?.user_metadata?.display_name || user?.user_metadata?.full_name || user?.email?.split('@')[0] || "User";
@@ -73,11 +80,10 @@ export default function Navbar({ title = "Mindo", showBack = false }) {
           <button
             key={path}
             onClick={() => navigate(path)}
-            className={`px-3 py-1.5 rounded-xl text-sm font-medium cursor-pointer transition ${
-              location.pathname === path
+            className={`px-3 py-1.5 rounded-xl text-sm font-medium cursor-pointer transition ${location.pathname === path
                 ? "glass-card bg-gradient-to-r from-cyan-500/40 to-purple-500/40 text-cyan-300 border-cyan-300/40"
                 : "glass-button-outline text-white/80 hover:text-white"
-            }`}
+              }`}
           >
             {label}
           </button>

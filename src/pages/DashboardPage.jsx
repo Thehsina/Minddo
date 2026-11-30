@@ -9,9 +9,11 @@ import { CheckCircle2, Circle, AlertCircle, ListTodo, ArrowRight, Flame, Sparkle
 import { isSupabaseConfigured, getCurrentUser } from "../supabase";
 import { formatLocalDate, parseTaskDate, isSameCalendarDate } from "../utils/dateUtils";
 import WeeklyResetDashboard from "../components/WeeklyResetDashboard";
+import { useAuth } from "../AuthContext";
 
 export default function DashboardPage() {
   const dispatch = useDispatch();
+  const { user: authUser } = useAuth();
   const tasks = useSelector((state) => state.tasks || []);
   const { habits = [], completions = [] } = useSelector((state) => state.habits || {});
 
@@ -43,7 +45,8 @@ export default function DashboardPage() {
     };
   }, [dispatch]);
 
-  const displayName = user?.user_metadata?.display_name || user?.user_metadata?.full_name || user?.email?.split('@')[0] || "User";
+  const activeUser = authUser || user;
+  const displayName = activeUser?.user_metadata?.display_name || activeUser?.user_metadata?.full_name || activeUser?.email?.split('@')[0] || "User";
   const todayLabel = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", year: "numeric" }).format(new Date());
   const todayStr = formatLocalDate(new Date());
 

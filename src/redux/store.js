@@ -1,12 +1,12 @@
 // src/redux/store.js
 import { configureStore } from "@reduxjs/toolkit";
-import tasksReducer from "./tasksSlice";
-import notesReducer from "./notesSlice";
-import groceryReducer from "./grocerySlice";
-import habitsReducer from "./habitsSlice";
-import mealsReducer from "./mealsSlice";
-import expensesReducer from "./expensesSlice";
-import profileReducer from "./profileSlice";
+import tasksReducer from "./tasksSlice.js";
+import notesReducer from "./notesSlice.js";
+import groceryReducer from "./grocerySlice.js";
+import habitsReducer from "./habitsSlice.js";
+import mealsReducer from "./mealsSlice.js";
+import expensesReducer from "./expensesSlice.js";
+import profileReducer from "./profileSlice.js";
 
 export const store = configureStore({
   reducer: {

@@ -39,7 +39,7 @@ export default function MinddoAnimatedLogo({ className = "", maxWidth = "740px" 
           /* Root subtle cheer bounce */
           .minddo-root {
             transform-origin: 370px 145px;
-            animation: globalCheer 5.20s cubic-bezier(0.34, 1.56, 0.64, 1) infinite;
+            animation: globalCheer 5.20s cubic-bezier(0.34, 1.56, 0.64, 1) 1 forwards;
           }
           @keyframes globalCheer {
             0%, 75% { transform: translateY(0); }
@@ -51,7 +51,7 @@ export default function MinddoAnimatedLogo({ className = "", maxWidth = "740px" 
           /* --- LETTER 1: 'm' Drop & Tiptoe Step --- */
           .walk-char-m {
             transform-origin: 104px 190px;
-            animation: walkDropM 5.20s cubic-bezier(0.2, 0.8, 0.3, 1) infinite;
+            animation: walkDropM 5.20s cubic-bezier(0.2, 0.8, 0.3, 1) 1 both;
             will-change: transform, opacity;
           }
           @keyframes walkDropM {
@@ -66,7 +66,7 @@ export default function MinddoAnimatedLogo({ className = "", maxWidth = "740px" 
           /* --- LETTER 2: 'i' Stem Drop --- */
           .walk-char-i {
             transform-origin: 236px 190px;
-            animation: walkDropI 5.20s cubic-bezier(0.2, 0.8, 0.3, 1) infinite;
+            animation: walkDropI 5.20s cubic-bezier(0.2, 0.8, 0.3, 1) 1 both;
             will-change: transform, opacity;
           }
           @keyframes walkDropI {
@@ -81,7 +81,7 @@ export default function MinddoAnimatedLogo({ className = "", maxWidth = "740px" 
           /* --- LETTER 3: 'n' Drop --- */
           .walk-char-n {
             transform-origin: 310px 190px;
-            animation: walkDropN 5.20s cubic-bezier(0.2, 0.8, 0.3, 1) infinite;
+            animation: walkDropN 5.20s cubic-bezier(0.2, 0.8, 0.3, 1) 1 both;
             will-change: transform, opacity;
           }
           @keyframes walkDropN {
@@ -96,7 +96,7 @@ export default function MinddoAnimatedLogo({ className = "", maxWidth = "740px" 
           /* --- LETTER 4: First 'd' Drop (Navy) --- */
           .walk-char-d1 {
             transform-origin: 424px 190px;
-            animation: walkDropD1 5.20s cubic-bezier(0.2, 0.8, 0.3, 1) infinite;
+            animation: walkDropD1 5.20s cubic-bezier(0.2, 0.8, 0.3, 1) 1 both;
             will-change: transform, opacity;
           }
           @keyframes walkDropD1 {
@@ -111,7 +111,7 @@ export default function MinddoAnimatedLogo({ className = "", maxWidth = "740px" 
           /* --- LETTER 5: Second 'd' Drop (Purple) & Squash Reaction --- */
           .walk-char-d2 {
             transform-origin: 538px 190px;
-            animation: walkDropD2 5.20s cubic-bezier(0.2, 0.8, 0.3, 1) infinite;
+            animation: walkDropD2 5.20s cubic-bezier(0.2, 0.8, 0.3, 1) 1 both;
             will-change: transform, opacity;
           }
           @keyframes walkDropD2 {
@@ -132,7 +132,7 @@ export default function MinddoAnimatedLogo({ className = "", maxWidth = "740px" 
           /* --- LETTER 6: 'o' Drop --- */
           .walk-char-o {
             transform-origin: 652px 190px;
-            animation: walkDropO 5.20s cubic-bezier(0.2, 0.8, 0.3, 1) infinite;
+            animation: walkDropO 5.20s cubic-bezier(0.2, 0.8, 0.3, 1) 1 both;
             will-change: transform, opacity;
           }
           @keyframes walkDropO {
@@ -147,7 +147,7 @@ export default function MinddoAnimatedLogo({ className = "", maxWidth = "740px" 
           /* --- THE MISCHIEVOUS DOT OF 'i' --- */
           .character-dot-i {
             transform-origin: 236px 54px;
-            animation: dotTrampolinePlay 5.20s cubic-bezier(0.25, 1, 0.5, 1) infinite;
+            animation: dotTrampolinePlay 5.20s cubic-bezier(0.25, 1, 0.5, 1) 1 both;
             will-change: transform, opacity;
           }
           @keyframes dotTrampolinePlay {
@@ -196,7 +196,7 @@ export default function MinddoAnimatedLogo({ className = "", maxWidth = "740px" 
           /* --- THE SUPERHERO TICK SWOOP & IMPACT --- */
           .character-tick {
             transform-origin: 536px 150px;
-            animation: tickSuperheroArrival 5.20s cubic-bezier(0.2, 0.8, 0.25, 1) infinite;
+            animation: tickSuperheroArrival 5.20s cubic-bezier(0.2, 0.8, 0.25, 1) 1 both;
             will-change: transform, opacity;
           }
           @keyframes tickSuperheroArrival {
@@ -226,7 +226,7 @@ export default function MinddoAnimatedLogo({ className = "", maxWidth = "740px" 
           /* Impact Shockwave and Sparkles */
           .impact-shockwave {
             transform-origin: 538px 147px;
-            animation: pulseWave 5.20s ease-out infinite;
+            animation: pulseWave 5.20s ease-out 1 both;
             opacity: 0;
           }
           @keyframes pulseWave {
@@ -236,9 +236,9 @@ export default function MinddoAnimatedLogo({ className = "", maxWidth = "740px" 
             100% { opacity: 0; }
           }
 
-          .sparkle-1 { transform-origin: 538px 147px; animation: spark1 5.20s ease-out infinite; }
-          .sparkle-2 { transform-origin: 538px 147px; animation: spark2 5.20s ease-out infinite; }
-          .sparkle-3 { transform-origin: 538px 147px; animation: spark3 5.20s ease-out infinite; }
+          .sparkle-1 { transform-origin: 538px 147px; animation: spark1 5.20s ease-out 1 both; }
+          .sparkle-2 { transform-origin: 538px 147px; animation: spark2 5.20s ease-out 1 both; }
+          .sparkle-3 { transform-origin: 538px 147px; animation: spark3 5.20s ease-out 1 both; }
 
           @keyframes spark1 {
             0%, 75% { opacity: 0; transform: translate(0,0) scale(0); }
