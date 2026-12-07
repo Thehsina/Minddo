@@ -1,0 +1,97 @@
+{
+  "id": "/",
+  "name": "Minddo",
+  "short_name": "Minddo",
+  "description": "Personal Life Operating System: Tasks, Meals, Groceries, Habits, and Expenses",
+  "lang": "en",
+  "theme_color": "#703ceb",
+  "background_color": "#0a0a0b",
+  "display": "standalone",
+  "orientation": "portrait",
+  "scope": "/",
+  "start_url": "/",
+  "icons": [
+    {
+      "src": "/pwa-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-maskable-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/pwa-maskable-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "screenshots": [
+    {
+      "src": "/screenshots/mobile-1-dashboard.jpg",
+      "sizes": "472x1024",
+      "type": "image/jpeg",
+      "form_factor": "narrow",
+      "label": "Minddo Dashboard with daily task summary, priority tasks, and habits"
+    },
+    {
+      "src": "/screenshots/mobile-2-sam.jpg",
+      "sizes": "472x1024",
+      "type": "image/jpeg",
+      "form_factor": "narrow",
+      "label": "Sam (Smart Action Manager) conversational assistant"
+    },
+    {
+      "src": "/screenshots/mobile-3-tasks.jpg",
+      "sizes": "472x1024",
+      "type": "image/jpeg",
+      "form_factor": "narrow",
+      "label": "Tasks view with priority filters, sorting, and list management"
+    },
+    {
+      "src": "/screenshots/mobile-4-habits.jpg",
+      "sizes": "472x1024",
+      "type": "image/jpeg",
+      "form_factor": "narrow",
+      "label": "Habits tracker with weekly check-ins and paused habits"
+    },
+    {
+      "src": "/screenshots/mobile-5-meal-planner.jpg",
+      "sizes": "472x1024",
+      "type": "image/jpeg",
+      "form_factor": "narrow",
+      "label": "Weekly Meal Planner with daily slots and linked ingredients"
+    },
+    {
+      "src": "/screenshots/mobile-6-grocery.jpg",
+      "sizes": "472x1024",
+      "type": "image/jpeg",
+      "form_factor": "narrow",
+      "label": "Grocery list with weekly budget and completion progress"
+    },
+    {
+      "src": "/screenshots/mobile-7-calendar.jpg",
+      "sizes": "472x1024",
+      "type": "image/jpeg",
+      "form_factor": "narrow",
+      "label": "Calendar view with priority-coded task indicators"
+    },
+    {
+      "src": "/screenshots/mobile-8-notes.jpg",
+      "sizes": "472x1024",
+      "type": "image/jpeg",
+      "form_factor": "narrow",
+      "label": "Notes with search and photo or PDF attachments"
+    }
+  ]
+}
