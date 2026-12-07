@@ -22,6 +22,7 @@
 - [About Minddo](#about-minddo)
 - [Key Features](#key-features)
 - [Meet Sam (Smart Action Manager)](#meet-sam-smart-action-manager)
+- [Architecture](#architecture)
 - [Tech Stack](#tech-stack)
 - [Project Structure](#project-structure)
 - [Getting Started](#getting-started)
@@ -83,6 +84,50 @@ Instead of managing separate tools for to-do lists, grocery shopping, meal prep,
 - **Voice input:** Supports speech-to-text via the browser's Web Speech API so you can speak naturally and edit before sending.
 - **Safe confirmation flow:** Read-only queries never modify data. Write/delete actions generate structured confirmation cards so you review and approve before saving to Minddo, with duplicate-task and meal-slot replacement checks.
 - **Controlled server-side architecture & fallback:** Sam communicates through a serverless backend endpoint (`/api/sam` → OpenAI `gpt-4o-mini`) rather than giving the AI direct database access. If the API key or server is unavailable, Minddo falls back to a built-in local rule-based command parser.
+
+---
+
+## Architecture
+
+Minddo follows a **client-first, modular architecture** with a **controlled server-side AI boundary** and automatic local fallbacks:
+
+```text
+                    +---------------------------------------------------+
+                    |              Minddo Frontend (React 19)           |
+                    |   Dashboard • Tasks • Calendar • Habits • Meals   |
+                    |   Grocery • Expenses • Notes • Brain Dump • Sam   |
+                    +-------------------------+-------------------------+
+                                              |
+                   +--------------------------+--------------------------+
+                   |                                                     |
+                   v                                                     v
++-------------------------------------+               +-------------------------------------+
+|        Redux Toolkit Store          |               |   Sam Assistant (samService.js)     |
+|  (7 Domain Slices: tasks, notes,    |<-- Confirm ---|   Text + Voice Input + Action Cards |
+|   grocery, habits, meals,           |    Action     +------------------+------------------+
+|   expenses, profile)                |                                  |
++------------------+------------------+                 +----------------+----------------+
+                   |                                    |                                 |
+     +-------------+-------------+                      | POST /api/sam                   | Fallback (if offline
+     |                           |                      v                                 | or key missing)
+     v                           v            +-------------------+                       v
++-------------------+   +-------------------+ |  Serverless API   |             +-------------------+
+|     Supabase      |   |   localStorage    | |  (/api/sam ->     |             |   Local Parser    |
+| Auth, PostgreSQL, |   |  Browser Fallback | |   samBackend.js)  |             | (commandParser    |
+| RLS & Realtime    |   | (if unconfigured) | +---------+---------+             |  Service.js)      |
++-------------------+   +-------------------+           |                       +-------------------+
+                                                        v
+                                              +-------------------+
+                                              |    OpenAI API     |
+                                              |   (gpt-4o-mini)   |
+                                              +-------------------+
+```
+
+### How the Layers Work Together
+1. **Shared State Layer (`Redux Toolkit`):** All 7 feature modules (`tasks`, `notes`, `grocery`, `habits`, `meals`, `expenses`, `profile`) share a central store so updates in one module (like adding meal ingredients to groceries or confirming a Sam action) reflect immediately across the app.
+2. **Data & Security Layer (`Supabase + RLS` with `localStorage` Fallback):** User data is stored in Supabase PostgreSQL tables protected by **Row Level Security (RLS)** so each authenticated user can only access their own records. If Supabase credentials are not configured, slices gracefully fall back to browser `localStorage`.
+3. **Controlled AI Boundary (`/api/sam`):** Sam never receives direct database credentials or write access. Instead, `api/sam.js` (or Vite's local dev middleware in `vite.config.js`) calls `server/samBackend.js` using a server-side `OPENAI_API_KEY`, analyzes intent against a compact context snapshot, and returns structured responses. Read-only queries answer immediately; mutations require user confirmation in the UI before dispatching Redux actions.
+4. **Resilient Fallbacks:** If `/api/sam` is unreachable or `OPENAI_API_KEY` is missing, `samService.js` switches to `commandParserService.js` locally. Meal ingredient suggestions (`aiIngredientService.js`) similarly pair AI suggestions with protein-contradiction validation and a built-in culinary fallback engine.
 
 ---
 
