@@ -1,6 +1,5 @@
 <div align="center">
-  <img src="./public/minddo-app-icon.png" alt="Minddo Logo" width="96" height="96" />
-  <h1>Minddo</h1>
+  <img src="./src/assets/minddo%20logo.png" alt="Minddo" width="260" />
   <p><strong>An all-in-one personal life-management workspace &amp; intelligent assistant</strong></p>
   <p>
     Tasks • Habits • Calendar • Meal Planner • Grocery &amp; Budget • Expenses • Notes • Brain Dump • <strong>Sam (Smart Action Manager)</strong>
