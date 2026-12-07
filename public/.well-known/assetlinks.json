@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "app.vercel.minddo_tau.twa",
+      "sha256_cert_fingerprints": [
+        "C3:79:EC:A6:7A:43:BA:17:6A:98:33:DC:E6:61:4D:66:0C:A7:03:5D:78:DE:AD:97:F3:4C:3C:63:2E:22:94:F0"
+      ]
+    }
+  }
+]
