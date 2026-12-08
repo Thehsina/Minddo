@@ -22,8 +22,8 @@ export default function PrivacyPolicy() {
               This Privacy Policy applies to the minddo application, developed by
               Thehsina Ibrahim. For privacy inquiries or account deletion requests,
               email{" "}
-              <a className="text-indigo-600 underline dark:text-indigo-400" href="mailto:support@minddo.app">
-                support@minddo.app
+              <a className="text-indigo-600 underline dark:text-indigo-400" href="mailto:minddo.support@gmail.com">
+                minddo.support@gmail.com
               </a>
               .
             </p>
@@ -61,8 +61,8 @@ export default function PrivacyPolicy() {
               Your data is retained while your account is active. You can delete
               individual items in the app or request complete account and data
               deletion at any time by emailing{" "}
-              <a className="text-indigo-600 underline dark:text-indigo-400" href="mailto:support@minddo.app">
-                support@minddo.app
+              <a className="text-indigo-600 underline dark:text-indigo-400" href="mailto:minddo.support@gmail.com">
+                minddo.support@gmail.com
               </a>
               . Emailing this address is our web-based account deletion request
               mechanism.
