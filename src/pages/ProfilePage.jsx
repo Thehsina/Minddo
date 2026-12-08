@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { User, Mail, Check, AlertCircle, Pencil } from "lucide-react";
+import { Link } from "react-router-dom";
 import { fetchUserProfile, saveUserProfile, clearProfileStatus } from "../redux/profileSlice";
 import { getAvatarUrl } from "../utils/avatars";
 import { useAuth } from "../AuthContext";
@@ -183,6 +184,23 @@ export default function ProfilePage() {
             {profileState.saving ? "Saving Changes..." : "Save Changes"}
           </button>
         </form>
+      </div>
+
+      <div className="bento-card flex items-center justify-between gap-4 !p-4 sm:!p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800">
+        <div>
+          <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
+            Privacy
+          </h2>
+          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+            Read how minddo handles your data.
+          </p>
+        </div>
+        <Link
+          to="/privacy"
+          className="shrink-0 text-sm font-medium text-indigo-600 hover:underline dark:text-indigo-400"
+        >
+          Privacy Policy
+        </Link>
       </div>
 
       {/* Avatar Selection Modal */}

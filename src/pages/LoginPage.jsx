@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { useDispatch } from "react-redux";
 import { supabase, isSupabaseConfigured, getCurrentUser } from "../supabase";
-import { useNavigate, useLocation } from "react-router-dom";
+import { useNavigate, useLocation, Link } from "react-router-dom";
 import { CheckCircle2, LogIn, UserPlus, ArrowRight, Sparkles } from "lucide-react";
 import BrandWordmark from "../components/BrandWordmark";
 import { useSplash, SPLASH_ANIMATION_DURATION } from "../SplashContext";
@@ -360,6 +360,14 @@ export default function LoginPage() {
             >
               {isLogin ? "Don't have an account? Sign Up" : "Already have an account? Sign In"}
             </button>
+            <div className="pt-1 text-center">
+              <Link
+                to="/privacy"
+                className="text-xs font-medium text-slate-500 transition-colors hover:text-indigo-600 hover:underline dark:text-slate-400 dark:hover:text-indigo-400"
+              >
+                Privacy Policy
+              </Link>
+            </div>
           </form>
         </div>
       </div>
