@@ -77,6 +77,12 @@ export default function PrivacyPolicy() {
           >
             Back to sign in
           </Link>
+          <Link
+            className="ml-5 text-sm font-medium text-indigo-600 hover:underline dark:text-indigo-400"
+            to="/delete-account"
+          >
+            Delete account
+          </Link>
         </footer>
       </article>
     </main>

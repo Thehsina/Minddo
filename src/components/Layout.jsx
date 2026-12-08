@@ -49,7 +49,7 @@ export default function Layout() {
               : "px-3 py-2 sm:px-6 sm:py-3 lg:p-6 pb-[calc(6.5rem+env(safe-area-inset-bottom))] lg:pb-6 overflow-y-auto"
           }`}
         >
-          <div className={`mx-auto w-full h-full flex flex-col min-h-0 ${isSam ? "max-w-full" : "max-w-7xl"}`}>
+          <div className={`mx-auto w-full flex flex-col ${isFixedLayout ? "h-full min-h-0" : "min-h-full"} ${isSam ? "max-w-full" : "max-w-7xl"}`}>
             <Outlet />
           </div>
         </main>

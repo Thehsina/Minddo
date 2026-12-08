@@ -10,6 +10,7 @@ import {
   Moon,
   Sun,
   LogOut,
+  Trash2,
   Settings as SettingsIcon,
   LockKeyhole,
   Check,
@@ -27,7 +28,7 @@ import {
 
 export default function SettingsPage() {
   const { darkMode, toggleDarkMode } = useTheme();
-  const { signOut, user, isDemo } = useAuth();
+  const { signOut, user, isDemo, setUser } = useAuth();
   const dispatch = useDispatch();
   const profile = useSelector((state) => state.profile || {});
   const navigate = useNavigate();
@@ -39,6 +40,9 @@ export default function SettingsPage() {
   const [passwordStatus, setPasswordStatus] = useState({ type: "", message: "" });
   const [changingPassword, setChangingPassword] = useState(false);
   const [showPasswordModal, setShowPasswordModal] = useState(false);
+  const [showDeleteAccountModal, setShowDeleteAccountModal] = useState(false);
+  const [deletingAccount, setDeletingAccount] = useState(false);
+  const [deleteAccountError, setDeleteAccountError] = useState("");
 
   const displayName = profile?.full_name || user?.user_metadata?.full_name || user?.email?.split("@")[0] || "Sara";
 
@@ -133,6 +137,61 @@ export default function SettingsPage() {
       console.error("Logout error:", err);
       localStorage.removeItem("tm.local_user");
       navigate("/");
+    }
+  };
+
+  const handleDeleteAccount = async () => {
+    if (!user || isDemo) return;
+    if (!supabase) {
+      setDeleteAccountError("Account deletion is unavailable because Supabase is not configured.");
+      return;
+    }
+
+    setDeletingAccount(true);
+    setDeleteAccountError("");
+
+    try {
+      const { error } = await supabase.rpc("delete_user");
+      if (error) throw error;
+
+      try {
+        const { error: signOutError } = await supabase.auth.signOut();
+        if (signOutError) {
+          console.error("Could not sign out after account deletion:", signOutError);
+          try {
+            await supabase.auth.signOut({ scope: "local" });
+          } catch (localSignOutError) {
+            console.error("Could not clear the local Supabase session:", localSignOutError);
+          }
+        }
+      } catch (signOutError) {
+        console.error("Could not sign out after account deletion:", signOutError);
+        try {
+          await supabase.auth.signOut({ scope: "local" });
+        } catch (localSignOutError) {
+          console.error("Could not clear the local Supabase session:", localSignOutError);
+        }
+      }
+
+      try {
+        localStorage.clear();
+      } catch (storageError) {
+        console.error("Could not clear local storage after account deletion:", storageError);
+      }
+
+      setUser(null);
+      resetReduxStoreForExit(dispatch);
+      navigate("/login", {
+        replace: true,
+        state: { accountDeleted: true },
+      });
+    } catch (error) {
+      console.error("Account deletion failed:", error);
+      setDeleteAccountError(
+        error?.message || "Could not delete your account. Please try again."
+      );
+    } finally {
+      setDeletingAccount(false);
     }
   };
 
@@ -290,7 +349,7 @@ export default function SettingsPage() {
         </div>
 
         {/* Row 3: Session & Logout Card */}
-        <div className="bento-card !p-2.5 sm:!p-3.5 rounded-2xl border-rose-200/70 dark:border-rose-900/40 bg-gradient-to-r from-rose-50/40 via-white to-white dark:from-rose-950/20 dark:via-[#121214] dark:to-[#121214] flex items-center justify-between shrink-0 hover:border-rose-300/80 transition-all shadow-2xs">
+        <div className="bento-card !p-2.5 sm:!p-3.5 rounded-2xl border-rose-200/70 dark:border-rose-900/40 bg-gradient-to-r from-rose-50/40 via-white to-white dark:from-rose-950/20 dark:via-[#121214] dark:to-[#121214] flex flex-col items-stretch gap-3 shrink-0 hover:border-rose-300/80 transition-all shadow-2xs sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
             <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-xl bg-rose-100 dark:bg-rose-500/20 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0 border border-rose-200/60 dark:border-rose-500/30">
               <LogOut className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
@@ -306,16 +365,100 @@ export default function SettingsPage() {
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={handleLogout}
-            className="inline-flex items-center justify-center gap-1.5 bg-rose-600 hover:bg-rose-700 active:scale-95 text-white font-semibold px-3 py-1.5 sm:px-4 sm:py-2 rounded-xl transition-all shadow-xs shadow-rose-600/25 cursor-pointer text-xs shrink-0"
-          >
-            <LogOut className="w-3.5 h-3.5" />
-            <span>{isDemo ? "Exit Demo" : "Logout"}</span>
-          </button>
+          <div className="flex w-full gap-2 sm:w-auto sm:shrink-0">
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="inline-flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-rose-600 px-2.5 py-1.5 text-xs font-semibold text-white shadow-xs shadow-rose-600/25 transition-all hover:bg-rose-700 active:scale-95 sm:flex-none sm:px-4 sm:py-2"
+            >
+              <LogOut className="h-3.5 w-3.5" />
+              <span>{isDemo ? "Exit Demo" : "Logout"}</span>
+            </button>
+            {user && !isDemo && (
+              <button
+                type="button"
+                onClick={() => {
+                  setDeleteAccountError("");
+                  setShowDeleteAccountModal(true);
+                }}
+                className="inline-flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-rose-300 px-2.5 py-1.5 text-xs font-semibold text-rose-700 transition hover:bg-rose-50 dark:border-rose-800 dark:text-rose-300 dark:hover:bg-rose-950/40 sm:flex-none sm:px-3"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                Delete Account
+              </button>
+            )}
+          </div>
         </div>
       </div>
+
+      {showDeleteAccountModal &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs"
+            onClick={(event) => {
+              if (!deletingAccount && event.target === event.currentTarget) {
+                setShowDeleteAccountModal(false);
+                setDeleteAccountError("");
+              }
+            }}
+          >
+            <section
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="delete-account-title"
+              className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl dark:border-slate-800 dark:bg-[#16171b]"
+            >
+              <div className="flex items-start gap-3">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-rose-100 text-rose-600 dark:bg-rose-500/15 dark:text-rose-400">
+                  <Trash2 className="h-4 w-4" />
+                </div>
+                <div>
+                  <h2
+                    id="delete-account-title"
+                    className="text-base font-bold text-slate-900 dark:text-white"
+                  >
+                    Delete your account?
+                  </h2>
+                  <p className="mt-2 text-sm leading-6 text-slate-600 dark:text-slate-300">
+                    This permanently deletes your account and all associated data,
+                    including tasks, habits, notes, meal plans, grocery lists, and
+                    expense entries. This action cannot be undone.
+                  </p>
+                </div>
+              </div>
+
+              {deleteAccountError && (
+                <div className="mt-4 flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700 dark:border-rose-500/20 dark:bg-rose-500/10 dark:text-rose-300">
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                  <span>{deleteAccountError}</span>
+                </div>
+              )}
+
+              <div className="mt-6 flex justify-end gap-2">
+                <button
+                  type="button"
+                  disabled={deletingAccount}
+                  onClick={() => {
+                    setShowDeleteAccountModal(false);
+                    setDeleteAccountError("");
+                  }}
+                  className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-600 transition hover:bg-slate-100 disabled:opacity-60 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={deletingAccount}
+                  onClick={handleDeleteAccount}
+                  className="rounded-xl bg-rose-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-rose-700 disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  {deletingAccount ? "Deleting..." : "Permanently Delete"}
+                </button>
+              </div>
+            </section>
+          </div>,
+          document.body
+        )}
 
       {/* Password Change Modal Overlay */}
       {showPasswordModal &&

@@ -7,6 +7,7 @@ import BrandWordmark from "../components/BrandWordmark";
 import { useSplash, SPLASH_ANIMATION_DURATION } from "../SplashContext";
 import { useAuth } from "../AuthContext";
 import { startSupabaseDemoSession } from "../demo/demoSession";
+import Notification from "../components/Notification";
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -82,6 +83,16 @@ export default function LoginPage() {
   const [authError, setAuthError] = useState("");
   const [loading, setLoading] = useState(false);
   const [demoLoading, setDemoLoading] = useState(false);
+
+  useEffect(() => {
+    if (!location.state?.accountDeleted) return undefined;
+
+    const timer = window.setTimeout(() => {
+      navigate(location.pathname, { replace: true, state: null });
+    }, 5000);
+
+    return () => window.clearTimeout(timer);
+  }, [location.pathname, location.state, navigate]);
 
   useEffect(() => {
     let active = true;
@@ -228,6 +239,13 @@ export default function LoginPage() {
 
   return (
     <div className="flex justify-center items-center min-h-screen bg-slate-50 dark:bg-slate-900 p-4">
+      <Notification
+        message={
+          location.state?.accountDeleted
+            ? "Your account and data have been permanently deleted."
+            : ""
+        }
+      />
       <div className="grid w-full max-w-5xl grid-cols-1 items-center gap-8 md:grid-cols-2 animate-fade-in-up">
         {/* Left Side: Branding / Hero */}
         <div className="hidden h-full flex-col items-start justify-center p-8 text-left md:flex lg:p-12">

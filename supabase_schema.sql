@@ -305,4 +305,44 @@ ALTER TABLE public.sam_messages ENABLE ROW LEVEL SECURITY;
 CREATE POLICY "Users can manage their own sam messages" ON public.sam_messages
   FOR ALL USING (auth.uid() = user_id);
 
+-----------------------------------------------------------
+-- 10. Account Deletion Function
+-----------------------------------------------------------
+CREATE OR REPLACE FUNCTION public.delete_user()
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  current_user_id uuid := auth.uid();
+BEGIN
+  IF current_user_id IS NULL THEN
+    RAISE EXCEPTION 'Authentication required';
+  END IF;
+
+  DELETE FROM public.task_subtasks WHERE user_id = current_user_id;
+  DELETE FROM public.habit_completions WHERE user_id = current_user_id;
+  DELETE FROM public.tasks WHERE user_id = current_user_id;
+  DELETE FROM public.notes WHERE user_id = current_user_id;
+  DELETE FROM public.grocery WHERE user_id = current_user_id;
+  DELETE FROM public.habits WHERE user_id = current_user_id;
+  DELETE FROM public.meals WHERE user_id = current_user_id;
+  DELETE FROM public.expenses WHERE user_id = current_user_id;
+  DELETE FROM public.sam_messages WHERE user_id = current_user_id;
+  IF pg_catalog.to_regclass('public.sam_conversations') IS NOT NULL THEN
+    EXECUTE 'DELETE FROM public.sam_conversations WHERE user_id = $1'
+      USING current_user_id;
+  END IF;
+  DELETE FROM public.profiles WHERE id = current_user_id;
+  DELETE FROM auth.users WHERE id = auth.uid();
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Authenticated user not found';
+  END IF;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.delete_user() FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.delete_user() TO authenticated;
 

@@ -75,7 +75,7 @@ export default function ProfilePage() {
   const avatarSrc = getAvatarUrl(profileState.avatar_url, fullNameInput || fallbackName);
 
   return (
-    <div className="animate-fade-in-up flex flex-col max-w-xl mx-auto w-full pb-6 sm:pb-8 space-y-3 sm:space-y-4 max-w-full">
+    <div className="animate-fade-in-up flex flex-none flex-col max-w-xl mx-auto w-full pb-8 space-y-3 sm:space-y-4 max-w-full">
       {/* Page Title */}
       <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
         <div className="w-9 h-9 sm:w-11 sm:h-11 bg-indigo-100 dark:bg-indigo-500/20 text-indigo-600 dark:text-indigo-400 rounded-xl flex items-center justify-center shrink-0">
@@ -186,7 +186,7 @@ export default function ProfilePage() {
         </form>
       </div>
 
-      <div className="bento-card flex items-center justify-between gap-4 !p-4 sm:!p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800">
+      <div className="bento-card flex flex-col items-start gap-3 !p-4 sm:!p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
             Privacy
@@ -197,7 +197,7 @@ export default function ProfilePage() {
         </div>
         <Link
           to="/privacy"
-          className="shrink-0 text-sm font-medium text-indigo-600 hover:underline dark:text-indigo-400"
+          className="w-full shrink-0 rounded-xl bg-indigo-50 px-3 py-2 text-center text-sm font-medium text-indigo-600 transition-colors hover:bg-indigo-100 hover:underline dark:bg-indigo-500/10 dark:text-indigo-400 dark:hover:bg-indigo-500/20 sm:w-auto sm:bg-transparent sm:px-0 sm:py-0 sm:hover:bg-transparent dark:sm:bg-transparent dark:sm:hover:bg-transparent"
         >
           Privacy Policy
         </Link>

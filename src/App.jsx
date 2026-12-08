@@ -4,6 +4,7 @@ import { useDispatch } from "react-redux";
 
 import LoginPage from "./pages/LoginPage";
 import PrivacyPolicy from "./pages/PrivacyPolicy";
+import DeleteAccountPage from "./pages/DeleteAccountPage";
 import DashboardPage from "./pages/DashboardPage";
 import TasksPage from "./pages/TasksPage";
 import HabitsPage from "./pages/HabitsPage";
@@ -101,7 +102,7 @@ function AppContent() {
           // ignore storage quota errors
         }
 
-        if (pathname === "/privacy" || pathname === "/splash") {
+        if (pathname === "/privacy" || pathname === "/delete-account" || pathname === "/splash") {
           hideSplash();
         } else if (resolvedUser) {
           if (publicAuthPaths.includes(pathname)) {
@@ -142,6 +143,7 @@ function AppContent() {
         <Route path="/signin" element={<LoginPage />} />
         <Route path="/signup" element={<LoginPage />} />
         <Route path="/privacy" element={<PrivacyPolicy />} />
+        <Route path="/delete-account" element={<DeleteAccountPage />} />
 
         {/* Standalone Splash Screen Preview Route */}
         <Route path="/splash" element={<MinddoSplashScreen />} />
