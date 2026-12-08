@@ -378,12 +378,18 @@ export default function LoginPage() {
             >
               {isLogin ? "Don't have an account? Sign Up" : "Already have an account? Sign In"}
             </button>
-            <div className="pt-1 text-center">
+            <div className="flex justify-center gap-4 pt-1">
               <Link
                 to="/privacy"
                 className="text-xs font-medium text-slate-500 transition-colors hover:text-indigo-600 hover:underline dark:text-slate-400 dark:hover:text-indigo-400"
               >
                 Privacy Policy
+              </Link>
+              <Link
+                to="/delete-account"
+                className="text-xs font-medium text-slate-500 transition-colors hover:text-indigo-600 hover:underline dark:text-slate-400 dark:hover:text-indigo-400"
+              >
+                Delete Account
               </Link>
             </div>
           </form>

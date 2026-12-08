@@ -18,7 +18,7 @@ import {
   X,
   ShieldCheck,
 } from "lucide-react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import {
   getBrowserNotificationPermission,
   readNotificationSettings,
@@ -390,6 +390,24 @@ export default function SettingsPage() {
           </div>
         </div>
       </div>
+
+      <nav
+        aria-label="Policies"
+        className="flex shrink-0 items-center justify-center gap-4 py-1 text-[11px] sm:text-xs"
+      >
+        <Link
+          to="/privacy"
+          className="font-medium text-slate-500 transition-colors hover:text-indigo-600 hover:underline dark:text-slate-400 dark:hover:text-indigo-400"
+        >
+          Privacy Policy
+        </Link>
+        <Link
+          to="/delete-account"
+          className="font-medium text-slate-500 transition-colors hover:text-indigo-600 hover:underline dark:text-slate-400 dark:hover:text-indigo-400"
+        >
+          Delete Account
+        </Link>
+      </nav>
 
       {showDeleteAccountModal &&
         createPortal(
