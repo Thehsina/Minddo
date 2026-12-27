@@ -15,7 +15,7 @@ const navLinks = [
   { path: "/grocery", label: "Grocery" },
 ];
 
-export default function Navbar({ title = "Mindo", showBack = false }) {
+export default function Navbar({ title = "Minddo", showBack = false }) {
   const navigate = useNavigate();
   const location = useLocation();
   const profile = useSelector((state) => state.profile || {});

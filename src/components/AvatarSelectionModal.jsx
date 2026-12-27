@@ -130,7 +130,7 @@ export default function AvatarSelectionModal({
               Choose Profile Picture
             </h2>
             <p className="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 font-medium mt-0.5">
-              Personalize your Mindo experience with an illustrated avatar or custom photo
+              Personalize your Minddo experience with an illustrated avatar or custom photo
             </p>
           </div>
           <button

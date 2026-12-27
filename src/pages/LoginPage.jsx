@@ -6,6 +6,7 @@ import { Check, Eye, EyeOff, LogIn, UserPlus, Sparkles } from "lucide-react";
 import BrandWordmark from "../components/BrandWordmark";
 import { useSplash } from "../SplashContext";
 import { useAuth } from "../AuthContext";
+import { useLocale } from "../LocaleContext";
 import { startSupabaseDemoSession } from "../demo/demoSession";
 import Notification from "../components/Notification";
 
@@ -13,7 +14,7 @@ const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 const BENEFITS = [
   "Tasks, calendar and habits together",
-  "Grocery, meals and expenses in AED",
+  "Grocery, meals and expenses",
   "Sam AI helps plan your week",
 ];
 
@@ -75,6 +76,7 @@ export default function LoginPage() {
   const location = useLocation();
   const { triggerSplashTransition, showSplash, hideSplash } = useSplash();
   const { setUser } = useAuth();
+  const { activateDemoLocale, syncLocaleFromProfile } = useLocale();
   const fromPath = location.state?.from?.pathname || "/dashboard";
 
   const [isLogin, setIsLogin] = useState(location.pathname !== "/signup");
@@ -225,6 +227,7 @@ export default function LoginPage() {
         authUser = data.session.user;
       }
       if (authUser && setUser) setUser(authUser);
+      if (syncLocaleFromProfile) syncLocaleFromProfile();
       await triggerSplashTransition(fromPath || "/dashboard", 600);
     } catch (err) {
       setAuthError(friendlyAuthError(err.code || err.message || err.toString()));
@@ -240,6 +243,7 @@ export default function LoginPage() {
     showSplash();
     try {
       const demoUser = await startSupabaseDemoSession(dispatch);
+      activateDemoLocale();
       if (demoUser && setUser) setUser(demoUser);
       navigate("/dashboard", { replace: true });
     } catch (err) {

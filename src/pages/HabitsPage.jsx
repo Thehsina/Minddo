@@ -21,6 +21,7 @@ import {
   X,
 } from "lucide-react";
 import { formatLocalDate, getWeekDates, formatWeekRangeString } from "../utils/dateUtils";
+import { useLocale } from "../LocaleContext";
 import SwipeableRow from "../components/SwipeableRow";
 import EmptyState from "../components/EmptyState";
 import PullToRefresh from "../components/PullToRefresh";
@@ -78,6 +79,7 @@ const calculateStreak = (habit, completions = []) => {
 
 export default function HabitsPage() {
   const dispatch = useDispatch();
+  const { getToday, getWeekdayShort } = useLocale();
   const { habits = [], completions = [] } = useSelector((state) => state.habits || {});
 
   const [weekOffset, setWeekOffset] = useState(0);
@@ -94,7 +96,8 @@ export default function HabitsPage() {
   const [reminderTime, setReminderTime] = useState("");
   const [showMoreOptions, setShowMoreOptions] = useState(false);
 
-  const todayStr = useMemo(() => formatLocalDate(new Date()), []);
+  const todayStr = getToday();
+  const todayDayNameGlobal = getWeekdayShort();
   const weekDates = useMemo(() => getWeekDates(weekOffset), [weekOffset]);
   const weekRangeLabel = useMemo(() => formatWeekRangeString(weekDates, weekOffset), [weekDates, weekOffset]);
   const [popKey, setPopKey] = useState(null);
@@ -134,7 +137,7 @@ export default function HabitsPage() {
     let completedCells = 0;
     let todayTotal = 0;
     let todayCompleted = 0;
-    const todayDayName = getDayOfWeekName(new Date());
+    const todayDayName = todayDayNameGlobal;
 
     activeHabits.forEach((habit) => {
       // Today count

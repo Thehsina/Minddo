@@ -59,7 +59,11 @@ export function ThemeProvider({ children }) {
     } catch {
       // ignore storage errors
     }
+    const scaleMap = { small: "0.92", medium: "1", large: "1.12" };
+    const scale = scaleMap[fontSize] || "1";
     document.documentElement.setAttribute("data-font-size", fontSize);
+    document.documentElement.style.setProperty("--font-scale", scale);
+    document.documentElement.style.fontSize = `${Math.round(16 * Number(scale) * 100) / 100}px`;
   }, [fontSize]);
 
   useEffect(() => {

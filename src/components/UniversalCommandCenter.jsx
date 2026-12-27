@@ -40,6 +40,8 @@ import { addHabitFirestore, toggleHabitCompletion, deleteHabitFirestore } from "
 import { addNoteFirestore, deleteNoteFirestore } from "../redux/notesSlice";
 import { createReminderRecord, addReminderRecord, addNotification, readReminders } from "../utils/notifications";
 import { isSameCalendarDate, getWeekdayName, getStartOfWeek } from "../utils/dateUtils";
+import { useLocale } from "../LocaleContext";
+import { getRecipeForDish } from "../services/recipeService";
 import {
   getFallbackTasks,
   getFallbackGrocery,
@@ -65,6 +67,7 @@ const MODULE_TAGS = {
 export default function UniversalCommandCenter({ compact = false, onSaveSuccess }) {
   const dispatch = useDispatch();
   const navigate = useNavigate();
+  const { country, timezone, currency, locale, getToday, formatMoney } = useLocale();
 
   const tasks = useSelector((state) => state.tasks || []);
   const grocery = useSelector((state) => state.grocery || []);
@@ -77,10 +80,17 @@ export default function UniversalCommandCenter({ compact = false, onSaveSuccess 
   const [parsedResults, setParsedResults] = useState([]);
   const [confirmationPromptText, setConfirmationPromptText] = useState(null);
   const [isProcessing, setIsProcessing] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
   const [isLoadingHistory, setIsLoadingHistory] = useState(true);
   const [statusMessage, setStatusMessage] = useState(null);
+  const [quickOptions, setQuickOptions] = useState([]);
+  const [pendingDraft, setPendingDraft] = useState(null);
+  const [recipePreviews, setRecipePreviews] = useState({});
+  const [recipeLoadingKey, setRecipeLoadingKey] = useState(null);
+  const [expandedRecipeKey, setExpandedRecipeKey] = useState(null);
   const [chatHistory, setChatHistory] = useState([]);
   const [conversationId, setConversationId] = useState(null);
+  const savingRef = useRef(false);
 
   const messagesEndRef = useRef(null);
   const inputRef = useRef(null);
@@ -140,9 +150,76 @@ export default function UniversalCommandCenter({ compact = false, onSaveSuccess 
     toggleListening();
   };
 
+  // Duplicate & meal overwrite detectors for confirm card safety
+  const findSimilarExisting = (res) => {
+    const e = res?.entities || {};
+    const norm = (s) => String(s || "").trim().toLowerCase();
+    if (res.type === "task" && e.title) {
+      const q = norm(e.title);
+      const hit = tasks.find((t) => !t.completed && (norm(t.title) === q || (q.length >= 4 && (norm(t.title).includes(q) || q.includes(norm(t.title))))));
+      return hit ? hit.title : null;
+    }
+    if (res.type === "habit" && e.action !== "complete" && (e.habitName || e.name)) {
+      const q = norm(e.habitName || e.name);
+      const allH = habitsState.habits || [];
+      const hit = allH.find((h) => {
+        const hn = norm(h.name);
+        return hn === q || (q.length >= 4 && (hn.includes(q) || q.includes(hn))) || (q.includes("water") && hn.includes("water"));
+      });
+      return hit ? hit.name : null;
+    }
+    if (res.type === "grocery") {
+      const list = Array.isArray(e.items) ? e.items : [e.name].filter(Boolean);
+      for (const rawItem of list) {
+        const q = norm(rawItem);
+        const hit = grocery.find((g) => !g.completed && norm(g.name) === q);
+        if (hit) return hit.name;
+      }
+      return null;
+    }
+    if (res.type === "expense" && e.title && e.amount !== undefined) {
+      const q = norm(e.title);
+      const hit = expenses.find(
+        (x) =>
+          norm(x.description || x.title) === q &&
+          Number(x.amount) === Number(e.amount) &&
+          String(x.date || "").slice(0, 10) === String(e.date || getToday()).slice(0, 10)
+      );
+      return hit ? `${hit.description || hit.title} (${formatMoney(hit.amount, hit.currency || currency)})` : null;
+    }
+    return null;
+  };
+
+  const findExistingMealSlot = (entities = {}) => {
+    const dateVal = entities.dateStr || entities.date || getToday();
+    const targetDay = entities.day || getWeekdayName(dateVal);
+    const targetType = (entities.mealType || entities.type || "dinner").toLowerCase();
+    const weekStart = getStartOfWeek(dateVal);
+    return (meals || []).find(
+      (m) =>
+        (m.day || "").toLowerCase() === targetDay.toLowerCase() &&
+        (m.type || "").toLowerCase() === targetType &&
+        (!m.dateStr || m.dateStr === weekStart || isSameCalendarDate(m.dateStr, dateVal) || isSameCalendarDate(m.dateStr, weekStart))
+    );
+  };
+
+  const updateActionEntity = (index, patch) => {
+    setParsedResults((prev) =>
+      prev.map((item, idx) =>
+        idx === index ? { ...item, entities: { ...(item.entities || {}), ...patch } } : item
+      )
+    );
+  };
+
+  const updateActionMeta = (index, patch) => {
+    setParsedResults((prev) =>
+      prev.map((item, idx) => (idx === index ? { ...item, ...patch } : item))
+    );
+  };
+
   const handleParseText = async (rawText) => {
     const raw = (rawText || commandText).trim();
-    if (!raw || isProcessing) return;
+    if (!raw || isProcessing || isSaving) return;
 
     if (isListening) stopListening();
 
@@ -152,6 +229,7 @@ export default function UniversalCommandCenter({ compact = false, onSaveSuccess 
     setChatHistory((prev) => [...prev, userMsg]);
     setCommandText("");
     setStatusMessage(null);
+    setQuickOptions([]);
     setIsProcessing(true);
 
     // Save user message to Supabase / LocalStorage
@@ -171,6 +249,7 @@ export default function UniversalCommandCenter({ compact = false, onSaveSuccess 
       const result = await processSamQuery({
         message: raw,
         chatHistory: [...chatHistory, userMsg],
+        pendingDraft,
         contextData: {
           tasks: getFallbackTasks(tasks),
           grocery: getFallbackGrocery(grocery),
@@ -179,6 +258,11 @@ export default function UniversalCommandCenter({ compact = false, onSaveSuccess 
           expenses: getFallbackExpenses(expenses),
           notes: getFallbackNotes(notes),
           reminders: getFallbackReminders(readReminders()),
+          country,
+          timezone,
+          currency,
+          locale,
+          today: getToday(),
         },
       });
 
@@ -214,6 +298,19 @@ export default function UniversalCommandCenter({ compact = false, onSaveSuccess 
         }
       });
 
+      if (result.pendingDraft) {
+        setPendingDraft(result.pendingDraft);
+      } else {
+        setPendingDraft(null);
+      }
+
+      if (Array.isArray(result.quickOptions) && result.quickOptions.length > 0) {
+        setQuickOptions(result.quickOptions);
+        setTimeout(() => inputRef.current?.focus(), 60);
+      } else {
+        setQuickOptions([]);
+      }
+
       if (result.actions && result.actions.length > 0) {
         const formattedActions = result.actions.map((act) => {
           let moduleType = "task";
@@ -230,11 +327,34 @@ export default function UniversalCommandCenter({ compact = false, onSaveSuccess 
             actionType: act.type,
             entities: act.entities || {},
             rawAction: act,
+            overwriteChoice: "ask",
+            allowDuplicate: false,
           };
         });
 
         setParsedResults(formattedActions);
         setConfirmationPromptText(result.confirmationPrompt || null);
+
+        // Automatically fetch & cache AI recipe previews for any meal action
+        formattedActions.forEach((act) => {
+          if (act.type === "meal") {
+            const dish = (act.entities?.mealName || act.entities?.name || "").trim();
+            if (dish) {
+              const key = dish.toLowerCase();
+              setRecipeLoadingKey(key);
+              getRecipeForDish(dish, act.entities?.servings || 2)
+                .then((rec) => {
+                  if (rec) {
+                    setRecipePreviews((prev) => ({ ...prev, [key]: rec }));
+                    setExpandedRecipeKey(key);
+                  }
+                })
+                .finally(() => {
+                  setRecipeLoadingKey((curr) => (curr === key ? null : curr));
+                });
+            }
+          }
+        });
       } else {
         setParsedResults([]);
         setConfirmationPromptText(null);
@@ -272,29 +392,74 @@ export default function UniversalCommandCenter({ compact = false, onSaveSuccess 
     });
   };
 
+  const handleAddRecipeIngredientsToGrocery = async (recipe) => {
+    if (!recipe || !Array.isArray(recipe.ingredients) || recipe.ingredients.length === 0) return;
+    let added = 0;
+    for (const ing of recipe.ingredients) {
+      if (!ing?.name) continue;
+      const qtyStr = [ing.quantity, ing.unit].filter(Boolean).join(" ").trim();
+      await dispatch(
+        addItemFirestore({
+          name: ing.name,
+          quantity: qtyStr,
+          bucketLabel: "This Week",
+          listType: "weekly",
+          completed: false,
+        })
+      );
+      added++;
+    }
+    setChatHistory((prev) => [
+      ...prev,
+      {
+        id: `a-${Date.now()}`,
+        role: "assistant",
+        text: `Added ${added} ingredient${added === 1 ? "" : "s"} for ${recipe.dishName} to your Grocery list.`,
+        time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+      },
+    ]);
+  };
+
   const handleClearChat = async () => {
     await clearSamChat(conversationId);
     setChatHistory([]);
     setParsedResults([]);
     setConfirmationPromptText(null);
     setStatusMessage(null);
+    setPendingDraft(null);
+    setQuickOptions([]);
   };
 
   const handleSaveAll = async () => {
-    if (!parsedResults.length || isProcessing) return;
+    if (!parsedResults.length || isSaving || isProcessing || savingRef.current) return;
 
-    setIsProcessing(true);
+    savingRef.current = true;
+    setIsSaving(true);
     setStatusMessage(null);
 
     let savedCount = 0;
     const summaryParts = [];
     const failedParts = [];
+    const skippedParts = [];
 
     try {
       for (const item of parsedResults) {
         if (item.type === "ambiguous") continue;
 
         const { actionType, entities } = item;
+
+        // Meal overwrite protection — never silently overwrite an existing slot
+        if (actionType === "CREATE_MEAL" || actionType === "UPDATE_MEAL") {
+          const existingMeal = findExistingMealSlot(entities);
+          if (existingMeal && item.overwriteChoice === "keep") {
+            skippedParts.push(`Kept existing "${existingMeal.name}"`);
+            continue;
+          }
+          if (existingMeal && item.overwriteChoice !== "replace") {
+            failedParts.push(`Choose Replace or Keep existing for "${existingMeal.name}"`);
+            continue;
+          }
+        }
 
         try {
         switch (actionType) {
@@ -345,41 +510,47 @@ export default function UniversalCommandCenter({ compact = false, onSaveSuccess 
           case "CREATE_EXPENSE": {
             await dispatch(
               addExpenseFirestore({
-                type: entities.expenseType || "expense",
+                type: entities.expenseType || entities.type || "expense",
+                description: entities.title || "Transaction",
                 title: entities.title || "Transaction",
-                amount: entities.amount || 0,
+                amount: Number(entities.amount) || 0,
+                currency: entities.currency || currency,
                 category: entities.category || "Other",
-                date: entities.date || new Date().toISOString().slice(0, 10),
+                date: entities.date || getToday(),
                 paymentMethod: entities.paymentMethod || "Card / Cash",
-                note: entities.description || "",
+                note: entities.description || entities.note || "",
               })
             );
-            summaryParts.push(`${entities.expenseType === "income" ? "Income" : "Expense"} (${entities.title || "Transaction"})`);
+            summaryParts.push(`${entities.type === "income" ? "Income" : "Expense"} "${entities.title || "Transaction"}" (${formatMoney(entities.amount || 0, entities.currency || currency)})`);
             savedCount++;
             break;
           }
 
           case "CREATE_MEAL":
           case "UPDATE_MEAL": {
-            const dateVal = entities.dateStr || entities.date || new Date().toISOString().slice(0, 10);
+            const dateVal = entities.dateStr || entities.date || getToday();
             const targetDay = entities.day || getWeekdayName(dateVal);
             const targetType = (entities.mealType || entities.type || "dinner").toLowerCase();
             const weekStart = getStartOfWeek(dateVal);
 
-            const existingMeal = (meals || []).find(
-              (m) =>
-                (m.day || "").toLowerCase() === targetDay.toLowerCase() &&
-                (m.type || "").toLowerCase() === targetType &&
-                (!m.dateStr || m.dateStr === weekStart || isSameCalendarDate(m.dateStr, dateVal) || isSameCalendarDate(m.dateStr, weekStart))
-            );
+            const existingMeal = findExistingMealSlot(entities);
+            const dishKey = String(entities.mealName || entities.name || "").trim().toLowerCase();
+            const cachedRecipe = recipePreviews[dishKey];
 
             const payload = {
               name: entities.mealName || entities.name || "Meal",
               type: targetType,
               day: targetDay,
-              dateStr: weekStart,
-              notes: entities.notes || "",
-              ingredients: entities.ingredients || [],
+              dateStr: dateVal, // EXACT calendar date (tomorrow = tomorrow, NOT past Monday!)
+              notes:
+                entities.notes ||
+                (cachedRecipe
+                  ? `${cachedRecipe.cuisine} · Prep ${cachedRecipe.prepTime} · Cook ${cachedRecipe.cookTime} · ~${cachedRecipe.caloriesApprox} kcal`
+                  : ""),
+              ingredients:
+                entities.ingredients && entities.ingredients.length > 0
+                  ? entities.ingredients
+                  : cachedRecipe?.ingredients || [],
             };
 
             if (existingMeal) {
@@ -412,15 +583,25 @@ export default function UniversalCommandCenter({ compact = false, onSaveSuccess 
           }
 
           case "CREATE_HABIT": {
-            await dispatch(
-              addHabitFirestore({
-                name: entities.habitName || entities.name || "Daily Habit",
-                icon: "🎯",
-                frequency: "daily",
-                target: "",
-              })
-            );
-            summaryParts.push(`New Habit "${entities.habitName || entities.name}"`);
+            if (entities.action === "complete" && entities.habitId) {
+              await dispatch(
+                toggleHabitCompletion({
+                  habitId: entities.habitId,
+                  date: entities.date || getToday(),
+                })
+              );
+              summaryParts.push(`Completed habit "${entities.habitName || entities.name}"`);
+            } else {
+              await dispatch(
+                addHabitFirestore({
+                  name: entities.habitName || entities.name || "Daily Habit",
+                  icon: entities.icon || "🎯",
+                  frequency: entities.frequency || "daily",
+                  target: entities.target || "",
+                })
+              );
+              summaryParts.push(`Habit "${entities.habitName || entities.name}"`);
+            }
             savedCount++;
             break;
           }
@@ -479,18 +660,24 @@ export default function UniversalCommandCenter({ compact = false, onSaveSuccess 
 
           case "CREATE_TASK":
           default: {
+            const rawDue = entities.dueDate || null;
+            const dueDateVal =
+              rawDue && entities.time && /^\d{4}-\d{2}-\d{2}$/.test(rawDue)
+                ? `${rawDue}T${entities.time}:00`
+                : rawDue;
             await dispatch(
               addTaskFirestore({
                 title: entities.title || "Task",
                 note: entities.description || "",
-                dueDate: entities.dueDate || null,
+                dueDate: dueDateVal,
+                hasTime: Boolean(entities.time),
                 priority: entities.priority || "Medium",
                 category: entities.category || "Personal",
                 repeat: "Never",
                 completed: false,
               })
             );
-            summaryParts.push(`Task (${entities.title || "Task"})`);
+            summaryParts.push(`Task "${entities.title || "Task"}"`);
             savedCount++;
             break;
           }
@@ -501,30 +688,31 @@ export default function UniversalCommandCenter({ compact = false, onSaveSuccess 
         }
       }
 
-      if (savedCount === 0) {
-        const errorText = failedParts.length
-          ? `Could not complete action: ${failedParts.join("; ")}.`
-          : "No changes were saved because no matching items were found.";
-        setStatusMessage({ type: "error", text: errorText });
-        const errMsg = {
-          id: `a-${Date.now()}`,
-          role: "assistant",
-          text: errorText,
-          time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-        };
-        setChatHistory((prev) => [...prev, errMsg]);
+      if (savedCount === 0 && skippedParts.length > 0 && failedParts.length === 0) {
+        const keepMsg = `${skippedParts.join("; ")}. No changes made.`;
+        setChatHistory((prev) => [
+          ...prev,
+          { id: `a-${Date.now()}`, role: "assistant", text: keepMsg, time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) },
+        ]);
         setParsedResults([]);
         setConfirmationPromptText(null);
         return;
       }
 
+      if (savedCount === 0) {
+        const errorText = failedParts.length
+          ? `Could not save: ${failedParts.join("; ")}. Please review and retry.`
+          : "No changes were saved because no matching items were found.";
+        setStatusMessage({ type: "error", text: errorText });
+        return;
+      }
+
+      // Single confirmation message in chat (no duplicate green banner + toast)
       const successText = failedParts.length
         ? `Saved: ${summaryParts.join(", ")}. Some failed: ${failedParts.join("; ")}.`
+        : skippedParts.length
+        ? `Saved: ${summaryParts.join(", ")}. ${skippedParts.join("; ")}.`
         : `Saved to Minddo: ${summaryParts.join(", ")}.`;
-      setStatusMessage({
-        type: failedParts.length ? "error" : "success",
-        text: successText,
-      });
 
       const nowTime = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
       const confirmMsg = { id: `a-${Date.now()}`, role: "assistant", text: successText, time: nowTime };
@@ -541,9 +729,10 @@ export default function UniversalCommandCenter({ compact = false, onSaveSuccess 
       if (onSaveSuccess) onSaveSuccess();
     } catch (err) {
       console.error("Universal save failed:", err);
-      setStatusMessage({ type: "error", text: "Failed to save item. Please try again." });
+      setStatusMessage({ type: "error", text: "Failed to save item. Please tap Confirm to retry." });
     } finally {
-      setIsProcessing(false);
+      savingRef.current = false;
+      setIsSaving(false);
     }
   };
 
@@ -734,27 +923,46 @@ export default function UniversalCommandCenter({ compact = false, onSaveSuccess 
           </div>
         )}
 
-        {/* Parsed Action Item Confirmation Cards */}
+        {/* Quick Suggestion Options (e.g. after tapping bare "Add a task") */}
+        {!isProcessing && quickOptions.length > 0 && parsedResults.length === 0 && (
+          <div className="flex flex-wrap gap-2 pl-10 animate-fade-in-up">
+            {quickOptions.map((opt) => (
+              <button
+                key={opt}
+                type="button"
+                onClick={() => handleParseText(opt)}
+                className="min-h-[38px] rounded-xl border border-[#703ceb]/35 bg-[#703ceb]/10 px-3 py-1.5 text-xs font-semibold text-[#703ceb] hover:bg-[#703ceb]/20 dark:border-[#a782f7]/40 dark:bg-[#703ceb]/20 dark:text-[#e4d7fe] transition cursor-pointer"
+              >
+                {opt}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {/* Editable Parsed Action Confirmation Cards with Duplicate & Overwrite Warnings */}
         {parsedResults.length > 0 && (
           <div className="flex justify-start items-start gap-3 w-full animate-fade-in-up">
             <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full overflow-hidden bg-[#703ceb] shadow-xs mt-0.5">
               <img src={samAvatar} alt="Sam" className="h-full w-full object-cover" />
             </div>
 
-            <div className="flex flex-col max-w-[90%] sm:max-w-[85%] space-y-3 w-full">
-              <div className="rounded-2xl border border-indigo-200/80 bg-white p-4 shadow-sm dark:border-indigo-900/40 dark:bg-[#121215] space-y-3">
+            <div className="flex flex-col max-w-[92%] sm:max-w-[88%] space-y-3 w-full">
+              <div className="rounded-2xl border border-indigo-200/80 bg-white p-3.5 sm:p-4 shadow-sm dark:border-indigo-900/40 dark:bg-[#121215] space-y-3">
                 <div className="flex items-center justify-between border-b border-slate-100 pb-2 dark:border-slate-800">
                   <span className="text-xs font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
                     <span className="h-2 w-2 rounded-full bg-indigo-600" />
-                    {confirmationPromptText ? "Confirmation Required" : `Review extracted actions (${parsedResults.length})`}
+                    {confirmationPromptText ? "Confirm details" : `Review & edit (${parsedResults.length})`}
                   </span>
                   <button
                     type="button"
+                    disabled={isSaving}
+                    aria-label="Cancel confirmation"
                     onClick={() => {
                       setParsedResults([]);
                       setConfirmationPromptText(null);
+                      setStatusMessage(null);
                     }}
-                    className="p-1 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
+                    className="p-1 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer disabled:opacity-40"
                   >
                     <X className="h-4 w-4" />
                   </button>
@@ -766,7 +974,7 @@ export default function UniversalCommandCenter({ compact = false, onSaveSuccess 
                   </p>
                 )}
 
-                <div className="space-y-2">
+                <div className="space-y-2.5">
                   {parsedResults.map((res, index) => {
                     if (res.type === "ambiguous") {
                       return (
@@ -796,40 +1004,413 @@ export default function UniversalCommandCenter({ compact = false, onSaveSuccess 
                     const tagInfo = MODULE_TAGS[res.type] || MODULE_TAGS.task;
                     const TagIcon = tagInfo.icon;
                     const { entities } = res;
+                    const duplicateName = findSimilarExisting(res);
+                    const existingMeal =
+                      res.actionType === "CREATE_MEAL" || res.actionType === "UPDATE_MEAL"
+                        ? findExistingMealSlot(entities)
+                        : null;
 
                     return (
                       <div
                         key={`res-${index}`}
-                        className="flex items-center justify-between gap-2.5 rounded-xl border border-slate-200/80 bg-slate-50/70 p-2.5 dark:border-slate-800/80 dark:bg-[#17171a]/70"
+                        className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-3 dark:border-slate-800/80 dark:bg-[#17171a]/70 space-y-2"
                       >
-                        <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                          <div className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border ${tagInfo.color}`}>
-                            <TagIcon className="h-3.5 w-3.5" />
-                          </div>
-                          <div className="min-w-0 flex-1">
-                            <div className="flex items-center gap-1.5">
-                              <span className={`rounded-md border px-1.5 py-0.2 text-[9px] font-bold uppercase ${tagInfo.color}`}>
-                                {tagInfo.label}
-                              </span>
-                              <span className="text-xs font-bold text-slate-900 dark:text-white truncate">
-                                {entities.title || entities.mealName || entities.habitName || entities.name || entities.heading || (entities.items && entities.items.join(", ")) || "Item"}
-                              </span>
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2">
+                            <div className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border ${tagInfo.color}`}>
+                              <TagIcon className="h-3.5 w-3.5" />
                             </div>
-                            <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
-                              {entities.amount !== undefined && `AED ${entities.amount} `}
-                              {entities.category && `• ${entities.category} `}
-                              {entities.dueDate && `• ${entities.dueDate} `}
-                            </div>
+                            <span className={`rounded-md border px-1.5 py-0.5 text-[10px] font-bold uppercase ${tagInfo.color}`}>
+                              {tagInfo.label}
+                            </span>
                           </div>
+                          <button
+                            type="button"
+                            disabled={isSaving}
+                            aria-label="Remove item"
+                            onClick={() => setParsedResults((prev) => prev.filter((_, idx) => idx !== index))}
+                            className="p-1 text-slate-400 hover:text-rose-600 transition cursor-pointer disabled:opacity-40"
+                          >
+                            <X className="h-4 w-4" />
+                          </button>
                         </div>
 
-                        <button
-                          type="button"
-                          onClick={() => setParsedResults((prev) => prev.filter((_, idx) => idx !== index))}
-                          className="p-1 text-slate-400 hover:text-rose-600 transition cursor-pointer"
-                        >
-                          <X className="h-4 w-4" />
-                        </button>
+                        {res.type === "task" && (
+                          <div className="grid grid-cols-2 gap-2 text-xs">
+                            <input
+                              type="text"
+                              value={entities.title || ""}
+                              onChange={(e) => updateActionEntity(index, { title: e.target.value })}
+                              aria-label="Task title"
+                              placeholder="Task title"
+                              className="col-span-2 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-semibold text-slate-900 dark:border-slate-700 dark:bg-[#121218] dark:text-white"
+                            />
+                            <select
+                              value={entities.category || "Personal"}
+                              onChange={(e) => updateActionEntity(index, { category: e.target.value })}
+                              aria-label="Task category"
+                              className="rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-slate-900 dark:border-slate-700 dark:bg-[#121218] dark:text-white"
+                            >
+                              {["Personal", "Work", "Shopping", "Health", "Family", "Finance", "Other"].map((c) => (
+                                <option key={c} value={c}>{c}</option>
+                              ))}
+                            </select>
+                            <select
+                              value={entities.priority || "Medium"}
+                              onChange={(e) => updateActionEntity(index, { priority: e.target.value })}
+                              aria-label="Task priority"
+                              className="rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-slate-900 dark:border-slate-700 dark:bg-[#121218] dark:text-white"
+                            >
+                              {["High", "Medium", "Low"].map((p) => (
+                                <option key={p} value={p}>{p} Priority</option>
+                              ))}
+                            </select>
+                            <input
+                              type="date"
+                              value={String(entities.dueDate || "").slice(0, 10)}
+                              onChange={(e) => updateActionEntity(index, { dueDate: e.target.value })}
+                              aria-label="Due date"
+                              className="rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-slate-900 dark:border-slate-700 dark:bg-[#121218] dark:text-white"
+                            />
+                            <input
+                              type="time"
+                              value={entities.time || ""}
+                              onChange={(e) => updateActionEntity(index, { time: e.target.value })}
+                              aria-label="Due time"
+                              className="rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-slate-900 dark:border-slate-700 dark:bg-[#121218] dark:text-white"
+                            />
+                          </div>
+                        )}
+
+                        {res.type === "expense" && (
+                          <div className="grid grid-cols-2 gap-2 text-xs">
+                            <input
+                              type="text"
+                              value={entities.title || ""}
+                              onChange={(e) => updateActionEntity(index, { title: e.target.value })}
+                              aria-label="Expense title"
+                              placeholder="Description"
+                              className="col-span-2 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-semibold text-slate-900 dark:border-slate-700 dark:bg-[#121218] dark:text-white"
+                            />
+                            <input
+                              type="number"
+                              step="0.01"
+                              value={entities.amount ?? ""}
+                              onChange={(e) => updateActionEntity(index, { amount: e.target.value })}
+                              aria-label="Amount"
+                              placeholder="Amount"
+                              className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-bold text-slate-900 dark:border-slate-700 dark:bg-[#121218] dark:text-white"
+                            />
+                            <input
+                              type="text"
+                              value={entities.currency || currency}
+                              onChange={(e) => updateActionEntity(index, { currency: e.target.value.toUpperCase() })}
+                              aria-label="Currency"
+                              maxLength={5}
+                              className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-bold uppercase text-slate-900 dark:border-slate-700 dark:bg-[#121218] dark:text-white"
+                            />
+                            <select
+                              value={entities.category || "Other"}
+                              onChange={(e) => updateActionEntity(index, { category: e.target.value })}
+                              aria-label="Expense category"
+                              className="rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-slate-900 dark:border-slate-700 dark:bg-[#121218] dark:text-white"
+                            >
+                              {["Groceries", "Dining Out", "Transportation", "Utilities", "Shopping", "Healthcare", "Entertainment", "Salary", "Other"].map((c) => (
+                                <option key={c} value={c}>{c}</option>
+                              ))}
+                            </select>
+                            <input
+                              type="date"
+                              value={String(entities.date || getToday()).slice(0, 10)}
+                              onChange={(e) => updateActionEntity(index, { date: e.target.value })}
+                              aria-label="Transaction date"
+                              className="rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-slate-900 dark:border-slate-700 dark:bg-[#121218] dark:text-white"
+                            />
+                          </div>
+                        )}
+
+                        {res.type === "habit" && (
+                          <div className="grid grid-cols-2 gap-2 text-xs">
+                            <input
+                              type="text"
+                              value={entities.habitName || entities.name || ""}
+                              onChange={(e) => updateActionEntity(index, { habitName: e.target.value })}
+                              aria-label="Habit name"
+                              placeholder="Habit name"
+                              className="col-span-2 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-semibold text-slate-900 dark:border-slate-700 dark:bg-[#121218] dark:text-white"
+                            />
+                            <select
+                              value={entities.frequency || "daily"}
+                              onChange={(e) => updateActionEntity(index, { frequency: e.target.value })}
+                              aria-label="Habit frequency"
+                              className="rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-slate-900 dark:border-slate-700 dark:bg-[#121218] dark:text-white"
+                            >
+                              <option value="daily">Daily</option>
+                              <option value="weekdays">Weekdays</option>
+                              <option value="weekends">Weekends</option>
+                            </select>
+                            <input
+                              type="text"
+                              value={entities.target || ""}
+                              onChange={(e) => updateActionEntity(index, { target: e.target.value })}
+                              aria-label="Habit target"
+                              placeholder="Target (e.g. 2L, 30 min)"
+                              className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-slate-900 dark:border-slate-700 dark:bg-[#121218] dark:text-white"
+                            />
+                          </div>
+                        )}
+
+                        {res.type === "meal" && (() => {
+                          const dishName = (entities.mealName || entities.name || "").trim();
+                          const dishKey = dishName.toLowerCase();
+                          const recipe = recipePreviews[dishKey];
+                          const isLoadingRec = recipeLoadingKey === dishKey;
+                          const isExpanded = expandedRecipeKey === dishKey;
+
+                          return (
+                            <div className="space-y-2">
+                              <div className="grid grid-cols-2 gap-2 text-xs">
+                                <input
+                                  type="text"
+                                  value={entities.mealName || entities.name || ""}
+                                  onChange={(e) => updateActionEntity(index, { mealName: e.target.value })}
+                                  aria-label="Meal name"
+                                  placeholder="Dish name"
+                                  className="col-span-2 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-semibold text-slate-900 dark:border-slate-700 dark:bg-[#121218] dark:text-white"
+                                />
+                                <select
+                                  value={(entities.mealType || "dinner").toLowerCase()}
+                                  onChange={(e) => updateActionEntity(index, { mealType: e.target.value })}
+                                  aria-label="Meal slot"
+                                  className="rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-slate-900 dark:border-slate-700 dark:bg-[#121218] dark:text-white"
+                                >
+                                  <option value="breakfast">Breakfast</option>
+                                  <option value="lunch">Lunch</option>
+                                  <option value="dinner">Dinner</option>
+                                  <option value="snack">Snack</option>
+                                </select>
+                                <input
+                                  type="date"
+                                  value={String(entities.dateStr || getToday()).slice(0, 10)}
+                                  onChange={(e) => updateActionEntity(index, { dateStr: e.target.value, day: getWeekdayName(e.target.value) })}
+                                  aria-label="Meal date"
+                                  className="rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-slate-900 dark:border-slate-700 dark:bg-[#121218] dark:text-white"
+                                />
+                              </div>
+
+                              {/* Auto-generated AI Recipe Preview */}
+                              {isLoadingRec && (
+                                <div className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-[11px] text-slate-600 dark:border-slate-700 dark:bg-[#121218] dark:text-slate-300">
+                                  <Loader2 className="h-3.5 w-3.5 animate-spin text-[#703ceb]" />
+                                  <span>Generating recipe for {dishName}...</span>
+                                </div>
+                              )}
+
+                              {!isLoadingRec && recipe && (
+                                <div className="rounded-xl border border-teal-200/80 bg-white p-2.5 text-[11px] space-y-2 dark:border-teal-800/60 dark:bg-[#121218]">
+                                  <div className="flex flex-wrap items-center justify-between gap-1.5">
+                                    <div className="flex flex-wrap items-center gap-1.5">
+                                      <span className="font-bold text-slate-900 dark:text-white">
+                                        {recipe.dishName} Recipe
+                                      </span>
+                                      <span className="rounded-md bg-teal-50 px-1.5 py-0.5 text-[10px] font-semibold text-teal-800 dark:bg-teal-900/40 dark:text-teal-200">
+                                        {recipe.cuisine}
+                                      </span>
+                                      {recipe.isApprox && (
+                                        <span className="rounded-md bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800 dark:bg-amber-900/40 dark:text-amber-200">
+                                          approx
+                                        </span>
+                                      )}
+                                    </div>
+                                    <button
+                                      type="button"
+                                      onClick={() => setExpandedRecipeKey(isExpanded ? null : dishKey)}
+                                      className="text-[10px] font-bold text-[#703ceb] dark:text-[#b794ff] hover:underline cursor-pointer"
+                                    >
+                                      {isExpanded ? "Hide" : "View"}
+                                    </button>
+                                  </div>
+
+                                  <div className="flex flex-wrap gap-2 text-[10px] text-slate-600 dark:text-slate-300">
+                                    <span>Prep: <strong>{recipe.prepTime}</strong></span>
+                                    <span>Cook: <strong>{recipe.cookTime}</strong></span>
+                                    <span>~<strong>{recipe.caloriesApprox}</strong> kcal</span>
+                                    <span>{recipe.difficulty}</span>
+                                    <span>{recipe.servings} servings</span>
+                                  </div>
+
+                                  {isExpanded && (
+                                    <div className="space-y-2 border-t border-slate-100 pt-2 dark:border-slate-800">
+                                      <div>
+                                        <div className="font-bold text-slate-800 dark:text-slate-200 mb-1">
+                                          Ingredients ({recipe.ingredients.length})
+                                        </div>
+                                        <ul className="list-disc pl-4 space-y-0.5 text-slate-700 dark:text-slate-300">
+                                          {recipe.ingredients.map((ing, iIdx) => (
+                                            <li key={iIdx}>
+                                              {ing.name}
+                                              {(ing.quantity || ing.unit) ? ` — ${[ing.quantity, ing.unit].filter(Boolean).join(" ")}` : ""}
+                                            </li>
+                                          ))}
+                                        </ul>
+                                      </div>
+
+                                      {recipe.steps?.length > 0 && (
+                                        <div>
+                                          <div className="font-bold text-slate-800 dark:text-slate-200 mb-1">
+                                            Steps
+                                          </div>
+                                          <ol className="list-decimal pl-4 space-y-0.5 text-slate-700 dark:text-slate-300">
+                                            {recipe.steps.map((st, sIdx) => (
+                                              <li key={sIdx}>{st}</li>
+                                            ))}
+                                          </ol>
+                                        </div>
+                                      )}
+
+                                      {recipe.note && (
+                                        <p className="text-[10px] italic text-slate-500 dark:text-slate-400">
+                                          {recipe.note}
+                                        </p>
+                                      )}
+
+                                      <button
+                                        type="button"
+                                        onClick={() => handleAddRecipeIngredientsToGrocery(recipe)}
+                                        className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg bg-teal-600 px-3 py-1 text-[11px] font-bold text-white hover:bg-teal-700 cursor-pointer"
+                                      >
+                                        <ShoppingCart className="h-3.5 w-3.5" />
+                                        Add ingredients to Grocery
+                                      </button>
+                                    </div>
+                                  )}
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })()}
+
+                        {res.type === "grocery" && (
+                          <div className="grid grid-cols-2 gap-2 text-xs">
+                            <input
+                              type="text"
+                              value={Array.isArray(entities.items) ? entities.items.join(", ") : entities.name || ""}
+                              onChange={(e) =>
+                                updateActionEntity(index, {
+                                  items: e.target.value.split(",").map((s) => s.trim()).filter(Boolean),
+                                })
+                              }
+                              aria-label="Grocery items"
+                              placeholder="Items (comma-separated)"
+                              className="col-span-2 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-semibold text-slate-900 dark:border-slate-700 dark:bg-[#121218] dark:text-white"
+                            />
+                          </div>
+                        )}
+
+                        {res.type === "reminder" && (
+                          <div className="grid grid-cols-2 gap-2 text-xs">
+                            <input
+                              type="text"
+                              value={entities.title || ""}
+                              onChange={(e) => updateActionEntity(index, { title: e.target.value })}
+                              aria-label="Reminder title"
+                              className="col-span-2 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-semibold text-slate-900 dark:border-slate-700 dark:bg-[#121218] dark:text-white"
+                            />
+                            <input
+                              type="date"
+                              value={String(entities.date || getToday()).slice(0, 10)}
+                              onChange={(e) => updateActionEntity(index, { date: e.target.value })}
+                              aria-label="Reminder date"
+                              className="rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-slate-900 dark:border-slate-700 dark:bg-[#121218] dark:text-white"
+                            />
+                            <input
+                              type="time"
+                              value={entities.time || "09:00"}
+                              onChange={(e) => updateActionEntity(index, { time: e.target.value })}
+                              aria-label="Reminder time"
+                              className="rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-slate-900 dark:border-slate-700 dark:bg-[#121218] dark:text-white"
+                            />
+                          </div>
+                        )}
+
+                        {res.type === "note" && (
+                          <div className="space-y-1.5 text-xs">
+                            <input
+                              type="text"
+                              value={entities.heading || entities.title || ""}
+                              onChange={(e) => updateActionEntity(index, { heading: e.target.value })}
+                              aria-label="Note title"
+                              className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-semibold text-slate-900 dark:border-slate-700 dark:bg-[#121218] dark:text-white"
+                            />
+                            <textarea
+                              rows={2}
+                              value={entities.description || ""}
+                              onChange={(e) => updateActionEntity(index, { description: e.target.value })}
+                              aria-label="Note content"
+                              className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-slate-900 dark:border-slate-700 dark:bg-[#121218] dark:text-white"
+                            />
+                          </div>
+                        )}
+
+                        {duplicateName && !res.allowDuplicate && (
+                          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-2 text-[11px] font-semibold text-amber-900 dark:border-amber-600/40 dark:bg-amber-950/30 dark:text-amber-200">
+                            <span className="flex items-center gap-1.5">
+                              <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                              Similar item exists: <strong>{duplicateName}</strong>. Add anyway?
+                            </span>
+                            <div className="flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => setParsedResults((prev) => prev.filter((_, idx) => idx !== index))}
+                                className="rounded-md bg-white px-2 py-0.5 text-[10px] font-bold text-slate-700 border border-slate-300 hover:bg-slate-100 cursor-pointer"
+                              >
+                                Skip
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => updateActionMeta(index, { allowDuplicate: true })}
+                                className="rounded-md bg-amber-600 px-2 py-0.5 text-[10px] font-bold text-white hover:bg-amber-700 cursor-pointer"
+                              >
+                                Add anyway
+                              </button>
+                            </div>
+                          </div>
+                        )}
+
+                        {existingMeal && (
+                          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-2 text-[11px] font-semibold text-amber-900 dark:border-amber-600/40 dark:bg-amber-950/30 dark:text-amber-200">
+                            <span className="flex items-center gap-1.5">
+                              <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                              {existingMeal.day} {existingMeal.type} already has{" "}
+                              <strong>{existingMeal.name}</strong>. Replace with{" "}
+                              <strong>{entities.mealName || entities.name}</strong>?
+                            </span>
+                            <div className="flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => updateActionMeta(index, { overwriteChoice: "keep" })}
+                                className={`rounded-md px-2 py-0.5 text-[10px] font-bold border cursor-pointer ${
+                                  res.overwriteChoice === "keep"
+                                    ? "bg-slate-800 text-white border-slate-800"
+                                    : "bg-white text-slate-700 border-slate-300 hover:bg-slate-100"
+                                }`}
+                              >
+                                Keep existing
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => updateActionMeta(index, { overwriteChoice: "replace" })}
+                                className={`rounded-md px-2 py-0.5 text-[10px] font-bold cursor-pointer ${
+                                  res.overwriteChoice === "replace"
+                                    ? "bg-amber-700 text-white"
+                                    : "bg-amber-500 text-white hover:bg-amber-600"
+                                }`}
+                              >
+                                Replace
+                              </button>
+                            </div>
+                          </div>
+                        )}
                       </div>
                     );
                   })}
@@ -838,22 +1419,28 @@ export default function UniversalCommandCenter({ compact = false, onSaveSuccess 
                 <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
                   <button
                     type="button"
+                    disabled={isSaving}
                     onClick={() => {
                       setParsedResults([]);
                       setConfirmationPromptText(null);
+                      setStatusMessage(null);
                     }}
-                    className="rounded-xl border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-600 transition hover:bg-slate-100 dark:border-slate-800 dark:text-slate-300 dark:hover:bg-slate-800 cursor-pointer"
+                    className="min-h-[38px] rounded-xl border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-600 transition hover:bg-slate-100 dark:border-slate-800 dark:text-slate-300 dark:hover:bg-slate-800 cursor-pointer disabled:opacity-40"
                   >
                     Cancel
                   </button>
                   <button
                     type="button"
                     onClick={handleSaveAll}
-                    disabled={isProcessing || parsedResults.some((r) => r.type === "ambiguous")}
-                    className="flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-1.5 text-xs font-bold text-white shadow-xs transition hover:bg-indigo-700 disabled:opacity-50 cursor-pointer"
+                    disabled={
+                      isSaving ||
+                      isProcessing ||
+                      parsedResults.some((r) => r.type === "ambiguous")
+                    }
+                    className="min-h-[38px] flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-1.5 text-xs font-bold text-white shadow-xs transition hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
                   >
-                    <Check className="h-3.5 w-3.5" />
-                    {isProcessing ? "Saving..." : "Confirm & Save to Mindo"}
+                    {isSaving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}
+                    {isSaving ? "Saving..." : "Confirm & Save to Minddo"}
                   </button>
                 </div>
               </div>

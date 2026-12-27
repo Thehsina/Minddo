@@ -66,7 +66,12 @@ const habitsSlice = createSlice({
   },
   reducers: {
     setHabitsState: (state, action) => {
-      state.habits = deduplicateHabits(action.payload.habits || []);
+      state.habits = deduplicateHabits(action.payload.habits || []).sort((a, b) => {
+        const ta = new Date(a.createdAt || 0).getTime() || 0;
+        const tb = new Date(b.createdAt || 0).getTime() || 0;
+        if (ta !== tb) return ta - tb;
+        return String(a.name || "").localeCompare(String(b.name || ""));
+      });
       const validIds = new Set(state.habits.map((h) => h.id));
       state.completions = deduplicateCompletions(action.payload.completions || []).filter(
         (c) => validIds.has(c.habitId)
@@ -198,11 +203,13 @@ export const fetchHabitsFirestore = () => async (dispatch, getState) => {
       return;
     }
 
-    // Try fetching from Supabase
+    // Try fetching from Supabase in deterministic order
     const { data: habitsData, error: habitsErr } = await supabase
       .from("habits")
       .select("*")
-      .eq("user_id", user.id);
+      .eq("user_id", user.id)
+      .order("created_at", { ascending: true })
+      .order("name", { ascending: true });
 
     if (habitsErr) {
       // Fallback if table doesn't exist

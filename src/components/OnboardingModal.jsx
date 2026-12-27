@@ -1,5 +1,7 @@
-import { useState } from "react";
-import { CalendarCheck2, Flame, Sparkles, ArrowRight, X } from "lucide-react";
+import { useState, useMemo } from "react";
+import { CalendarCheck2, Flame, Sparkles, ArrowRight, X, Globe } from "lucide-react";
+import { useLocale } from "../LocaleContext";
+import { COUNTRIES, CURRENCIES, getAllTimezones } from "../utils/localeData";
 
 export const ONBOARDING_STORAGE_KEY = "minddo.onboarding.completed";
 
@@ -45,6 +47,8 @@ export function markOnboardingCompleted() {
 
 export default function OnboardingModal({ onComplete }) {
   const [step, setStep] = useState(0);
+  const { country, timezone, currency, updateLocalePrefs } = useLocale();
+  const timezones = useMemo(() => getAllTimezones(), []);
   const current = STEPS[step];
   const Icon = current.icon;
   const isLast = step === STEPS.length - 1;
@@ -91,6 +95,62 @@ export default function OnboardingModal({ onComplete }) {
             {current.description}
           </p>
         </div>
+
+        {step === 0 && (
+          <div className="mt-4 rounded-2xl border border-slate-200 bg-slate-50 p-3 text-left dark:border-slate-800 dark:bg-[#1a1a22]">
+            <div className="mb-2 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-teal-700 dark:text-teal-300">
+              <Globe className="h-3.5 w-3.5" aria-hidden="true" />
+              Detected Region (confirm or change)
+            </div>
+            <div className="grid grid-cols-1 gap-2">
+              <label className="flex flex-col gap-0.5 text-[11px] font-semibold text-slate-700 dark:text-slate-300">
+                Country
+                <select
+                  value={country}
+                  onChange={(e) => updateLocalePrefs({ country: e.target.value })}
+                  className="min-h-[38px] rounded-xl border border-slate-200 bg-white px-2.5 text-xs text-slate-900 dark:border-slate-700 dark:bg-[#121218] dark:text-white"
+                >
+                  {COUNTRIES.map((c) => (
+                    <option key={c.code} value={c.code}>
+                      {c.flag} {c.name} ({c.currency})
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <div className="grid grid-cols-2 gap-2">
+                <label className="flex flex-col gap-0.5 text-[11px] font-semibold text-slate-700 dark:text-slate-300">
+                  Currency
+                  <select
+                    value={currency}
+                    onChange={(e) => updateLocalePrefs({ currency: e.target.value })}
+                    className="min-h-[38px] rounded-xl border border-slate-200 bg-white px-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-[#121218] dark:text-white"
+                  >
+                    {CURRENCIES.map((c) => (
+                      <option key={c.code} value={c.code}>
+                        {c.code} ({c.symbol})
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="flex flex-col gap-0.5 text-[11px] font-semibold text-slate-700 dark:text-slate-300">
+                  Timezone
+                  <select
+                    value={timezone}
+                    onChange={(e) => updateLocalePrefs({ timezone: e.target.value })}
+                    className="min-h-[38px] rounded-xl border border-slate-200 bg-white px-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-[#121218] dark:text-white"
+                  >
+                    {!timezones.includes(timezone) && <option value={timezone}>{timezone}</option>}
+                    {timezones.map((tz) => (
+                      <option key={tz} value={tz}>
+                        {tz}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* Step dots */}
         <div className="mt-6 flex items-center justify-center gap-2" aria-hidden="true">

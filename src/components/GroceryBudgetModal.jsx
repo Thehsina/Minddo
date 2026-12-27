@@ -3,9 +3,11 @@ import { useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { X, Wallet, Check, Sparkles } from "lucide-react";
 import { setWeeklyGroceryBudget } from "../redux/profileSlice";
+import { useLocale } from "../LocaleContext";
 
 export default function GroceryBudgetModal({ onClose }) {
   const dispatch = useDispatch();
+  const { currencyMeta, formatMoney } = useLocale();
   const currentBudget = useSelector((state) => state?.profile?.weekly_grocery_budget || 120);
   const [budgetVal, setBudgetVal] = useState(String(currentBudget));
   const [saved, setSaved] = useState(false);
@@ -63,7 +65,7 @@ export default function GroceryBudgetModal({ onClose }) {
         <form onSubmit={handleSave} className="space-y-4">
           <div>
             <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
-              Budget Target (AED)
+              Budget Target ({currencyMeta.code})
             </label>
             <div className="relative flex items-center">
               <input
@@ -75,8 +77,8 @@ export default function GroceryBudgetModal({ onClose }) {
                 className="w-full rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#16171a] px-4 py-3 text-lg font-black text-slate-900 dark:text-white outline-none focus:border-[#703ceb] focus:ring-2 focus:ring-[#703ceb]/20"
                 autoFocus
               />
-              <span className="absolute right-4 text-xs font-bold text-slate-400">
-                AED / week
+              <span className="absolute right-4 text-xs font-bold text-slate-500 dark:text-slate-300">
+                {currencyMeta.code} / week
               </span>
             </div>
           </div>
@@ -98,7 +100,7 @@ export default function GroceryBudgetModal({ onClose }) {
                       : "border-slate-200 dark:border-slate-800/80 bg-slate-50 dark:bg-[#16171a] text-slate-600 dark:text-slate-400 hover:border-slate-300 dark:hover:border-slate-700"
                   }`}
                 >
-                  {amt} AED
+                  {formatMoney(amt, undefined, { minimumFractionDigits: 0, maximumFractionDigits: 0 })}
                 </button>
               ))}
             </div>

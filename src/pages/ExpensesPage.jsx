@@ -29,9 +29,23 @@ import {
 } from "lucide-react";
 import EmptyState from "../components/EmptyState";
 import PullToRefresh from "../components/PullToRefresh";
+import { useLocale } from "../LocaleContext";
 
-// Simple SVG Weekly Trend Bar Chart Component
-function SimpleMoneyTrendChart({ monthTransactions, currentYear, currentMonth }) {
+function computeNiceTrendMax(rawMax) {
+  const safeMax = Math.max(rawMax, 100);
+  const rawStep = safeMax / 2;
+  const mag = Math.pow(10, Math.floor(Math.log10(rawStep)));
+  const norm = rawStep / mag;
+  let step;
+  if (norm <= 1) step = 1 * mag;
+  else if (norm <= 2) step = 2 * mag;
+  else if (norm <= 5) step = 5 * mag;
+  else step = 10 * mag;
+  return Math.ceil(safeMax / step) * step;
+}
+
+// Simple SVG Weekly Trend Bar Chart Component with Y-axis currency labels
+function SimpleMoneyTrendChart({ monthTransactions, formatMoney, currencySymbol }) {
   const weeklyData = useMemo(() => {
     const weeks = [
       { label: "W1", income: 0, expense: 0 },
@@ -42,8 +56,9 @@ function SimpleMoneyTrendChart({ monthTransactions, currentYear, currentMonth })
 
     monthTransactions.forEach((t) => {
       if (!t.date) return;
-      const day = new Date(t.date).getDate();
-      const weekIndex = Math.min(3, Math.floor((day - 1) / 7));
+      const dayStr = String(t.date).slice(8, 10);
+      const day = parseInt(dayStr, 10) || new Date(t.date).getDate();
+      const weekIndex = Math.min(3, Math.max(0, Math.floor((day - 1) / 7)));
       if (t.type === "income") {
         weeks[weekIndex].income += t.amount || 0;
       } else {
@@ -55,59 +70,75 @@ function SimpleMoneyTrendChart({ monthTransactions, currentYear, currentMonth })
   }, [monthTransactions]);
 
   const maxVal = useMemo(() => {
-    let max = 100;
+    let max = 0;
     weeklyData.forEach((w) => {
       if (w.income > max) max = w.income;
       if (w.expense > max) max = w.expense;
     });
-    return max;
+    return computeNiceTrendMax(max);
   }, [weeklyData]);
 
   const hasData = monthTransactions.length > 0;
 
+  const formatAxisTick = (val) => {
+    if (val === 0) return "0";
+    const prefix = currencySymbol ? `${currencySymbol}` : "";
+    if (val >= 1000) return `${prefix}${(val / 1000).toFixed(val % 1000 === 0 ? 0 : 1)}k`;
+    return `${prefix}${val}`;
+  };
+
   if (!hasData) {
     return (
-      <div className="flex flex-col items-center justify-center py-4 text-center text-slate-400">
-        <BarChart2 className="h-5 w-5 stroke-1 text-slate-300 dark:text-slate-700 mb-1" />
+      <div className="flex flex-col items-center justify-center py-4 text-center text-slate-500 dark:text-slate-400">
+        <BarChart2 className="h-5 w-5 stroke-1 text-slate-400 dark:text-slate-600 mb-1" />
         <span className="text-[11px] font-semibold">Not enough data yet</span>
-        <span className="text-[10px] text-slate-400">Add transactions to see your weekly trend.</span>
+        <span className="text-[10px]">Add transactions to see your weekly trend.</span>
       </div>
     );
   }
 
   return (
     <div className="space-y-1.5">
-      <div className="flex items-end justify-between gap-2 h-24 pt-1 border-b border-slate-200/80 dark:border-slate-700/80 pb-1">
-        {weeklyData.map((w, idx) => {
-          // Zero values must render NO bar (never misleading fake 4% bars)
-          const incHeight = w.income > 0 ? Math.max(6, Math.round((w.income / maxVal) * 100)) : 0;
-          const expHeight = w.expense > 0 ? Math.max(6, Math.round((w.expense / maxVal) * 100)) : 0;
+      <div className="flex items-stretch gap-2 h-28 pt-1">
+        {/* Y-Axis Labels */}
+        <div className="flex flex-col justify-between pb-5 text-right text-[10px] font-semibold text-slate-500 dark:text-slate-400 shrink-0 min-w-[38px]">
+          <span>{formatAxisTick(maxVal)}</span>
+          <span>{formatAxisTick(Math.round(maxVal / 2))}</span>
+          <span>0</span>
+        </div>
 
-          return (
-            <div key={idx} className="flex-1 flex flex-col items-center gap-1">
-              <div className="flex items-end gap-1.5 h-16 w-full justify-center">
-                {incHeight > 0 && (
-                  <div
-                    className="w-2.5 sm:w-3 rounded-t-sm bg-emerald-600 dark:bg-emerald-500 transition-all duration-500"
-                    style={{ height: `${incHeight}%` }}
-                    title={`Income: AED ${w.income.toLocaleString()}`}
-                  />
-                )}
-                {expHeight > 0 && (
-                  <div
-                    className="w-2.5 sm:w-3 rounded-t-sm bg-[#703ceb] dark:bg-[#a782f7] transition-all duration-500"
-                    style={{ height: `${expHeight}%` }}
-                    title={`Expense: AED ${w.expense.toLocaleString()}`}
-                  />
-                )}
-                {incHeight === 0 && expHeight === 0 && (
-                  <span className="h-px w-5 bg-slate-300 dark:bg-slate-700" aria-hidden="true" />
-                )}
+        {/* Bars */}
+        <div className="flex-1 flex items-end justify-between gap-2 border-b border-l border-slate-200/80 dark:border-slate-700/80 pb-1 pl-2">
+          {weeklyData.map((w, idx) => {
+            // Zero values render NO bar (never misleading fake bars)
+            const incHeight = w.income > 0 ? Math.max(4, Math.round((w.income / maxVal) * 100)) : 0;
+            const expHeight = w.expense > 0 ? Math.max(4, Math.round((w.expense / maxVal) * 100)) : 0;
+
+            return (
+              <div key={idx} className="flex-1 flex flex-col items-center gap-1 h-full justify-end">
+                <div className="flex items-end gap-1.5 flex-1 w-full justify-center">
+                  {incHeight > 0 && (
+                    <div
+                      className="w-3 sm:w-4 rounded-t-sm bg-emerald-600 dark:bg-emerald-500 transition-all duration-500"
+                      style={{ height: `${incHeight}%` }}
+                      title={`Income: ${formatMoney(w.income)}`}
+                    />
+                  )}
+                  {expHeight > 0 && (
+                    <div
+                      className="w-3 sm:w-4 rounded-t-sm bg-[#703ceb] dark:bg-[#a782f7] transition-all duration-500"
+                      style={{ height: `${expHeight}%` }}
+                      title={`Expense: ${formatMoney(w.expense)}`}
+                    />
+                  )}
+                </div>
+                <span className="text-[11px] font-bold text-slate-600 dark:text-slate-300 leading-none pt-1">
+                  {w.label}
+                </span>
               </div>
-              <span className="text-[11px] font-bold text-slate-600 dark:text-slate-300 leading-none">{w.label}</span>
-            </div>
-          );
-        })}
+            );
+          })}
+        </div>
       </div>
       <div className="flex items-center justify-center gap-5 text-[11px] font-semibold text-slate-700 dark:text-slate-200 pt-0.5">
         <span className="flex items-center gap-1.5">
@@ -123,12 +154,14 @@ function SimpleMoneyTrendChart({ monthTransactions, currentYear, currentMonth })
 
 export default function ExpensesPage() {
   const dispatch = useDispatch();
+  const { formatMoney, currencyMeta, getToday, formatDate } = useLocale();
   const rawTransactions = useSelector((state) => state.expenses || []);
 
-  // Selected Month State
-  const today = new Date();
-  const [currentYear, setCurrentYear] = useState(today.getFullYear());
-  const [currentMonth, setCurrentMonth] = useState(today.getMonth());
+  // Selected Month State anchored to user's timezone
+  const todayStrTz = getToday();
+  const [ty, tm] = todayStrTz.split("-").map(Number);
+  const [currentYear, setCurrentYear] = useState(ty || new Date().getFullYear());
+  const [currentMonth, setCurrentMonth] = useState(tm ? tm - 1 : new Date().getMonth());
 
   // Filters & Tabs
   const [mobileTab, setMobileTab] = useState("transactions"); // "transactions" | "analytics"
@@ -149,7 +182,7 @@ export default function ExpensesPage() {
   const [description, setDescription] = useState("");
   const [category, setCategory] = useState("Groceries");
   const [paymentMethod, setPaymentMethod] = useState("Bank Transfer");
-  const [date, setDate] = useState(today.toISOString().slice(0, 10));
+  const [date, setDate] = useState(todayStrTz);
   const [note, setNote] = useState("");
   const [receiptFile, setReceiptFile] = useState(null);
   const [receiptPreview, setReceiptPreview] = useState(null);
@@ -193,14 +226,19 @@ export default function ExpensesPage() {
     year: "numeric",
   });
 
-  // Filter transactions by selected month
+  // Filter transactions by selected month safely without timezone date shifts
+  const monthPrefix = `${currentYear}-${String(currentMonth + 1).padStart(2, "0")}`;
   const monthTransactions = useMemo(() => {
     return rawTransactions.filter((item) => {
       if (!item.date) return false;
+      const dateStr = String(item.date).slice(0, 10);
+      if (/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
+        return dateStr.startsWith(monthPrefix);
+      }
       const d = new Date(item.date);
       return d.getFullYear() === currentYear && d.getMonth() === currentMonth;
     });
-  }, [rawTransactions, currentYear, currentMonth]);
+  }, [rawTransactions, monthPrefix, currentYear, currentMonth]);
 
   // Calculations
   const monthlyIncome = useMemo(() => {
@@ -284,7 +322,7 @@ export default function ExpensesPage() {
       setDescription(initialData.description || "");
       setCategory(initialData.category || (initialData.type === "income" ? "Salary" : "Groceries"));
       setPaymentMethod(initialData.paymentMethod || "Bank Transfer");
-      setDate(initialData.date || today.toISOString().slice(0, 10));
+      setDate(initialData.date || todayStrTz);
       setNote(initialData.note || "");
       setReceiptPreview(initialData.receiptUrl || null);
       setReceiptName(initialData.receiptName || "");
@@ -296,7 +334,7 @@ export default function ExpensesPage() {
       setDescription("");
       setCategory(initialType === "income" ? "Salary" : "Groceries");
       setPaymentMethod("Bank Transfer");
-      setDate(today.toISOString().slice(0, 10));
+      setDate(todayStrTz);
       setNote("");
       setReceiptPreview(null);
       setReceiptName("");
@@ -375,11 +413,11 @@ export default function ExpensesPage() {
       id: editingTransaction ? editingTransaction.id : undefined,
       type: transactionType,
       amount: parsedAmount,
-      currency: "AED",
+      currency: editingTransaction?.currency || currencyMeta.code,
       description: description.trim(),
       category: category || (transactionType === "income" ? "Salary" : "Other"),
       paymentMethod: paymentMethod || "Bank Transfer",
-      date: date || today.toISOString().slice(0, 10),
+      date: date || todayStrTz,
       note: note.trim(),
       receiptUrl: receiptPreview || null,
       receiptName: receiptName || null,
@@ -420,26 +458,18 @@ export default function ExpensesPage() {
     );
   };
 
-  const formatCurrency = (val) => {
-    return `AED ${(val || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-  };
+  const formatCurrency = (val) => formatMoney(val || 0);
 
   const getDateHeaderLabel = (dateStr) => {
     if (!dateStr || dateStr === "Unscheduled") return "Unscheduled";
-    const todayStr = new Date().toISOString().slice(0, 10);
-    const yest = new Date();
-    yest.setDate(yest.getDate() - 1);
-    const yestStr = yest.toISOString().slice(0, 10);
+    const [y, m, dNum] = todayStrTz.split("-").map(Number);
+    const yestObj = new Date(Date.UTC(y, m - 1, dNum - 1, 12, 0, 0));
+    const yestStr = yestObj.toISOString().slice(0, 10);
 
-    if (dateStr === todayStr) return "Today";
+    if (dateStr === todayStrTz) return "Today";
     if (dateStr === yestStr) return "Yesterday";
 
-    const d = new Date(dateStr);
-    return new Intl.DateTimeFormat(undefined, {
-      month: "short",
-      day: "numeric",
-      year: "numeric",
-    }).format(d);
+    return formatDate(dateStr);
   };
 
   const activeCategoriesList = typeFilter === "income" ? INCOME_CATEGORIES : EXPENSE_CATEGORIES;
@@ -513,7 +543,7 @@ export default function ExpensesPage() {
                 monthlyBalance >= 0 ? "text-indigo-600 dark:text-indigo-400" : "text-rose-600 dark:text-rose-400"
               }`}
             >
-              {monthlyBalance >= 0 ? formatCurrency(monthlyBalance) : `- AED ${Math.abs(monthlyBalance).toLocaleString()}`}
+              {monthlyBalance >= 0 ? formatCurrency(monthlyBalance) : `− ${formatCurrency(Math.abs(monthlyBalance))}`}
             </div>
           </div>
         </div>
@@ -599,8 +629,8 @@ export default function ExpensesPage() {
             </div>
             <SimpleMoneyTrendChart
               monthTransactions={monthTransactions}
-              currentYear={currentYear}
-              currentMonth={currentMonth}
+              formatMoney={formatMoney}
+              currencySymbol={currencyMeta.symbol === currencyMeta.code ? "" : currencyMeta.symbol}
             />
           </div>
 
@@ -633,7 +663,7 @@ export default function ExpensesPage() {
                           {meta.emoji} {cat.id}
                         </span>
                         <span className="font-bold text-slate-900 dark:text-white ml-2 text-[11px] sm:text-xs shrink-0">
-                          AED {cat.amount.toLocaleString()}
+                          {formatCurrency(cat.amount)}
                         </span>
                       </div>
                       <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
@@ -803,8 +833,8 @@ export default function ExpensesPage() {
                         {dayNet > 0
                           ? `+ ${formatCurrency(dayNet)}`
                           : dayNet < 0
-                          ? `- AED ${Math.abs(dayNet).toLocaleString()}`
-                          : "AED 0.00"}
+                          ? `− ${formatCurrency(Math.abs(dayNet))}`
+                          : formatCurrency(0)}
                       </span>
                     </div>
 
@@ -967,18 +997,18 @@ export default function ExpensesPage() {
 
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                    Amount (AED) *
+                    Amount ({currencyMeta.code}) *
                   </label>
                   <div className="relative">
-                    <span className="absolute left-3 top-1.5 text-xs font-bold text-slate-400">AED</span>
+                    <span className="absolute left-3 top-1.5 text-xs font-bold text-slate-500 dark:text-slate-300">{currencyMeta.symbol}</span>
                     <input
                       type="number"
-                      step="0.01"
+                      step={currencyMeta.decimals === 3 ? "0.001" : currencyMeta.decimals === 0 ? "1" : "0.01"}
                       min="0.01"
                       required
                       value={amount}
                       onChange={(e) => setAmount(e.target.value)}
-                      placeholder="0.00"
+                      placeholder={currencyMeta.decimals === 3 ? "0.000" : currencyMeta.decimals === 0 ? "0" : "0.00"}
                       className="w-full rounded-xl border border-slate-200/80 bg-white pl-12 pr-3 py-1.5 text-xs font-semibold text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 dark:border-slate-800 dark:bg-[#1a1a1e] dark:text-white"
                     />
                   </div>

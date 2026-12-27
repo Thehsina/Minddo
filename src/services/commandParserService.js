@@ -30,26 +30,95 @@ export const getWeekdayFull = (d = new Date()) => {
   return DAYS_FULL[d.getDay()];
 };
 
-export const parseNaturalDate = (text = "", activeContextDate = null) => {
-  const normalized = (text || "").toLowerCase();
-  const now = new Date();
-  const todayStr = now.toISOString().slice(0, 10);
+const MONTHS_MAP = {
+  jan: 0, january: 0,
+  feb: 1, february: 1,
+  mar: 2, march: 2,
+  apr: 3, april: 3,
+  may: 4,
+  jun: 5, june: 5,
+  jul: 6, july: 6,
+  aug: 7, august: 7,
+  sep: 8, sept: 8, september: 8,
+  oct: 9, october: 9,
+  nov: 10, november: 10,
+  dec: 11, december: 11,
+};
+
+const MONTH_NAMES_ALT = "january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sept|sep|oct|nov|dec";
+const WEEKDAY_NAMES_ALT = "monday|tuesday|wednesday|thursday|friday|saturday|sunday|mon|tue|tues|wed|thu|thurs|fri|sat|sun";
+
+export const normalizeUserTypos = (text = "") =>
+  String(text || "")
+    .replace(/\bdocter\b/gi, "doctor")
+    .replace(/\bapointment\b|\bappointmnt\b|\bappoitment\b/gi, "appointment")
+    .replace(/\btomorow\b|\btommorrow\b|\btomorro\b|\btomowrow\b|\btommorow\b/gi, "tomorrow")
+    .replace(/\byesterdy\b|\byestarday\b/gi, "yesterday")
+    .replace(/\bbrekfast\b|\bbreakfest\b/gi, "breakfast")
+    .replace(/\bdiner\b/gi, "dinner")
+    .replace(/\blunc\b/gi, "lunch")
+    .replace(/\bgrocerys\b|\bgrocreies\b|\bgroceris\b/gi, "groceries")
+    .replace(/\bhabbit\b/gi, "habit")
+    .replace(/\bexpence\b|\bexpanse\b/gi, "expense");
+
+export const parseNaturalDate = (text = "", activeContextDate = null, baseTodayStr = null) => {
+  const normalized = normalizeUserTypos(text || "").toLowerCase();
+  let now;
+  if (baseTodayStr && /^\d{4}-\d{2}-\d{2}$/.test(baseTodayStr)) {
+    const [by, bm, bd] = baseTodayStr.split("-").map(Number);
+    now = new Date(by, bm - 1, bd, 12, 0, 0);
+  } else {
+    now = new Date();
+  }
+  const todayStr = toDateInput(now);
 
   let targetDate = now;
   let label = "Today";
+  let isExplicitDate = false;
+
+  const inDaysMatch = normalized.match(/\bin\s+(\d+)\s+(days?|weeks?)\b/i);
+  const monthDayMatch = normalized.match(new RegExp(`\\b(${MONTH_NAMES_ALT})\\s+(\\d{1,2})(?:st|nd|rd|th)?(?:,?\\s*(\\d{4}))?\\b`, "i"));
+  const dayMonthMatch = normalized.match(new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+(?:of\\s+)?(${MONTH_NAMES_ALT})(?:,?\\s*(\\d{4}))?\\b`, "i"));
 
   if (/\btodays?\b|\btoday's\b|\btonight\b|\bthis evening\b/.test(normalized)) {
     targetDate = now;
     label = "Today";
-  } else if (/\btomorrows?\b|\btomorrow's\b|\btomorros\b|\btomowrow\b/.test(normalized)) {
+    isExplicitDate = true;
+  } else if (/\btomorrows?\b|\btomorrow's\b/.test(normalized)) {
     targetDate = addDays(now, 1);
     label = "Tomorrow";
+    isExplicitDate = true;
   } else if (/\byesterdays?\b|\byesterday's\b/.test(normalized)) {
     targetDate = addDays(now, -1);
     label = "Yesterday";
+    isExplicitDate = true;
+  } else if (inDaysMatch) {
+    const qty = parseInt(inDaysMatch[1], 10);
+    const daysToAdd = inDaysMatch[2].startsWith("week") ? qty * 7 : qty;
+    targetDate = addDays(now, daysToAdd);
+    label = `In ${qty} ${inDaysMatch[2]}`;
+    isExplicitDate = true;
+  } else if (monthDayMatch || dayMonthMatch) {
+    const monthStr = (monthDayMatch ? monthDayMatch[1] : dayMonthMatch[2]).toLowerCase();
+    const dayNum = parseInt(monthDayMatch ? monthDayMatch[2] : dayMonthMatch[1], 10);
+    const explicitYear = monthDayMatch ? monthDayMatch[3] : dayMonthMatch[3];
+    const monthIdx = MONTHS_MAP[monthStr];
+    if (monthIdx !== undefined && dayNum >= 1 && dayNum <= 31) {
+      let year = explicitYear ? parseInt(explicitYear, 10) : now.getFullYear();
+      let candidate = new Date(year, monthIdx, dayNum, 12, 0, 0);
+      // Roll year forward if month/day already passed this year
+      if (!explicitYear && toDateInput(candidate) < todayStr) {
+        year += 1;
+        candidate = new Date(year, monthIdx, dayNum, 12, 0, 0);
+      }
+      targetDate = candidate;
+      label = candidate.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
+      isExplicitDate = true;
+    }
   } else if (/\bnext week\b|\bthis week\b/.test(normalized)) {
-    targetDate = addDays(now, 7);
-    label = "Next week";
+    targetDate = addDays(now, /\bnext week\b/.test(normalized) ? 7 : 0);
+    label = /\bnext week\b/.test(normalized) ? "Next week" : "This week";
+    isExplicitDate = true;
   } else {
     const weekdayMap = {
       sunday: 0, sun: 0,
@@ -61,22 +130,29 @@ export const parseNaturalDate = (text = "", activeContextDate = null) => {
       saturday: 6, sat: 6,
     };
 
-    const dayMatch = normalized.match(/\b(?:on|for|this|next)?\s*(monday|tuesday|wednesday|thursday|friday|saturday|sunday|mon|tue|tues|wed|thu|thurs|fri|sat|sun)\b/i);
+    const dayMatch = normalized.match(new RegExp(`\\b(?:(on|for|this|next)\\s+)?(${WEEKDAY_NAMES_ALT})\\b`, "i"));
     if (dayMatch) {
-      const key = dayMatch[1].toLowerCase();
+      const qualifier = (dayMatch[1] || "").toLowerCase();
+      const key = dayMatch[2].toLowerCase();
       const targetIdx = weekdayMap[key];
       if (targetIdx !== undefined) {
         const currentIdx = now.getDay();
         let diff = targetIdx - currentIdx;
-        if (diff <= 0) diff += 7;
+        if (qualifier === "next") {
+          diff = diff <= 0 ? diff + 7 : diff;
+          if (diff === 0) diff = 7;
+        } else {
+          if (diff <= 0) diff += 7;
+        }
         targetDate = addDays(now, diff);
-        label = DAYS_FULL[targetDate.getDay()];
+        label = `${DAYS_FULL[targetDate.getDay()]} (${targetDate.toLocaleDateString("en-US", { month: "short", day: "numeric" })})`;
+        isExplicitDate = true;
       }
-    } else if (activeContextDate && activeContextDate !== todayStr) {
+    } else if (activeContextDate && activeContextDate !== todayStr && /^\d{4}-\d{2}-\d{2}$/.test(activeContextDate)) {
       const parts = activeContextDate.split("-").map(Number);
       if (parts.length === 3) {
-        targetDate = new Date(parts[0], parts[1] - 1, parts[2]);
-        const tomorrowStr = addDays(now, 1).toISOString().slice(0, 10);
+        targetDate = new Date(parts[0], parts[1] - 1, parts[2], 12, 0, 0);
+        const tomorrowStr = toDateInput(addDays(now, 1));
         label = activeContextDate === tomorrowStr ? "Tomorrow" : activeContextDate;
       }
     }
@@ -91,10 +167,11 @@ export const parseNaturalDate = (text = "", activeContextDate = null) => {
     targetDate,
     weekday,
     weekStartStr,
+    isExplicitDate,
   };
 };
 
-export const parseTime = (text = "") => {
+export const parseTime = (text = "", returnNullIfMissing = false) => {
   const timeMatch = text.match(/\b(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b/i);
   if (timeMatch) {
     let hours = parseInt(timeMatch[1], 10);
@@ -108,12 +185,35 @@ export const parseTime = (text = "") => {
   if (match24h) {
     return `${String(match24h[1]).padStart(2, "0")}:${match24h[2]}`;
   }
-  return "09:00";
+  return returnNullIfMissing ? "" : "09:00";
+};
+
+const CURRENCY_TOKEN_REGEX = /\b(aed|inr|sar|qar|kwd|omr|bhd|pkr|bdt|php|gbp|usd|cad|aud|eur|sgd|myr|idr|jpy|krw|cny|zar|ngn|kes|brl|mxn|dhs|dirhams?|rupees?|rs|dollars?|pounds?|euros?)\b|([₹$£€₱৳¥₩₺])/i;
+
+export const parseCurrencyCode = (text = "", fallbackCurrency = "AED") => {
+  const m = (text || "").match(CURRENCY_TOKEN_REGEX);
+  if (!m) return fallbackCurrency;
+  const tok = (m[1] || m[2] || "").toLowerCase();
+  const map = {
+    aed: "AED", dhs: "AED", dirham: "AED", dirhams: "AED",
+    inr: "INR", rupee: "INR", rupees: "INR", rs: "INR", "₹": "INR",
+    usd: "USD", dollar: "USD", dollars: "USD", "$": "USD",
+    gbp: "GBP", pound: "GBP", pounds: "GBP", "£": "GBP",
+    eur: "EUR", euro: "EUR", euros: "EUR", "€": "EUR",
+    sar: "SAR", qar: "QAR", kwd: "KWD", omr: "OMR", bhd: "BHD",
+    pkr: "PKR", bdt: "BDT", php: "PHP", "₱": "PHP", "৳": "BDT",
+    cad: "CAD", aud: "AUD", sgd: "SGD", myr: "MYR", idr: "IDR",
+    jpy: "JPY", "¥": "JPY", krw: "KRW", "₩": "KRW", cny: "CNY",
+    zar: "ZAR", ngn: "NGN", kes: "KES", brl: "BRL", mxn: "MXN", "₺": "TRY",
+  };
+  return map[tok] || fallbackCurrency;
 };
 
 // Amount extractor
 export const parseAmount = (text = "") => {
-  const match = text.match(/(?:aed|\$|dhs|dirhams?)\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*(?:aed|\$|dhs|dirhams?)|(?:\bspent|\bpaid|\breceived|\bearned|\bsalary|\bcost)\s+(?:of\s+)?(?:aed|\$)?\s*(\d+(?:\.\d+)?)/i);
+  const match = text.match(
+    /(?:aed|inr|sar|qar|kwd|omr|bhd|pkr|bdt|php|gbp|usd|cad|aud|eur|dhs|dirhams?|rupees?|rs|[₹$£€₱৳¥₩])\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*(?:aed|inr|sar|qar|kwd|omr|bhd|pkr|bdt|php|gbp|usd|cad|aud|eur|dhs|dirhams?|rupees?|rs|[₹$£€₱৳¥₩])|(?:\bexpense|\bspent|\bpaid|\breceived|\bearned|\bsalary|\bcost)\s+(?:of\s+)?(?:[a-z]{3}|[₹$£€])?\s*(\d+(?:\.\d+)?)/i
+  );
   if (match) {
     const amountStr = match[1] || match[2] || match[3];
     return parseFloat(amountStr);
@@ -124,6 +224,24 @@ export const parseAmount = (text = "") => {
   }
   return null;
 };
+
+export const inferTaskCategory = (text = "") => {
+  const lower = (text || "").toLowerCase();
+  if (/\b(doctor|dentist|gym|workout|run|walk|medicine|pharmacy|health|hospital|clinic|yoga|checkup|therapy)\b/i.test(lower)) return "Health";
+  if (/\b(buy|milk|shop|shopping|grocer|groceries|supermarket|carrefour|lulu|order|amazon|noon|pick up|pickup|mall)\b/i.test(lower)) return "Shopping";
+  if (/\b(work|client|project|code|react|report|presentation|meeting|team|office|deadline|email)\b/i.test(lower)) return "Work";
+  if (/\b(pay|bill|rent|bank|salary|invoice|tax|budget|expense|transfer)\b/i.test(lower)) return "Finance";
+  if (/\b(parents|mom|dad|family|sister|brother|wife|husband|kids|child)\b/i.test(lower)) return "Family";
+  return "Personal";
+};
+
+const toTitleCase = (str = "") =>
+  str
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+    .join(" ");
 
 // Category inferrers
 export const inferExpenseCategory = (text = "") => {
@@ -148,14 +266,25 @@ export const inferIncomeCategory = (text = "") => {
 };
 
 const cleanTitle = (text = "") => {
-  let cleaned = text
+  let cleaned = normalizeUserTypos(text)
     .replace(/^(i\s+(want|need|have|should|must|would\s+like)\s+to|going\s+to|have\s+to|got\s+to|plan\s+to|need\s+to)\s+/i, "")
-    .replace(/^(add|put|remind me to|i spent|spent|paid|received|got|i got|remember that|note:?|plan|mark|create a task to|add a task to|add task to|just add to task|just add it to task|no just add to task|add to task)\s+/i, "")
-    .replace(/\s+(for|at|on|in|to)\s+(groceries|grocery list|tasks|meal planner|notes|reminders)$/i, "")
-    .replace(/\s+(tomorrow|today|next week|this week)$/i, "")
+    .replace(
+      /^(?:please\s+)?(?:(?:just\s+)?(?:add|create|make|put|new|log)\s+(?:a\s+|an\s+|new\s+|my\s+)?(?:task|todo|to-do|item)(?:\s+to|\s+for|\s*:)?\s+|add\s+to\s+tasks?:?\s+|put\s+on\s+tasks?:?\s+|remind\s+me\s+to\s+|remind\s+me\s+|i\s+spent\s+|spent\s+|paid\s+|received\s+|got\s+|i\s+got\s+|remember\s+that\s+|note:?\s+|plan\s+|mark\s+|add\s+|create\s+|put\s+)/i,
+      ""
+    )
+    .replace(/\s+(?:for|at|on|in|to)\s+(?:groceries|grocery list|tasks|my tasks|meal planner|notes|reminders)$/i, "")
+    .replace(/\s+(?:at\s+)?\d{1,2}(?::\d{2})?\s*(?:am|pm)\b/gi, "")
+    .replace(/\s+\bat\s+([01]?\d|2[0-3]):[0-5]\d\b/gi, "")
+    .replace(new RegExp(`\\s+(?:on|by|for)?\\s*(?:${MONTH_NAMES_ALT})\\s+\\d{1,2}(?:st|nd|rd|th)?(?:,?\\s*\\d{4})?\\b`, "gi"), "")
+    .replace(new RegExp(`\\s+(?:on|by|for)?\\s*\\d{1,2}(?:st|nd|rd|th)?\\s+(?:of\\s+)?(?:${MONTH_NAMES_ALT})(?:,?\\s*\\d{4})?\\b`, "gi"), "")
+    .replace(/\s+\bin\s+\d+\s+(?:days?|weeks?)\b/gi, "")
+    .replace(new RegExp(`\\s+(?:on|for|by|this|next)?\\s*(?:${WEEKDAY_NAMES_ALT})\\b`, "gi"), "")
+    .replace(/\s+(?:on|by|for)?\s*(?:tomorrow|today|tonight|this evening|yesterday|next week|this week)\b/gi, "")
+    .replace(/\s+(?:on|for|at|by|in)$/i, "")
+    .replace(/\s+/g, " ")
     .trim();
 
-  return cleaned || text;
+  return cleaned || normalizeUserTypos(text).trim();
 };
 
 export const splitMultiCommands = (rawText = "") => {
@@ -233,14 +362,18 @@ export const handleGreeting = (text = "") => {
 };
 
 // Helper to extract clean meal dish name
-export const extractMealName = (text = "", mealType = "dinner") => {
-  let cleaned = text
-    .replace(/^(add|put|include|plan|create|make|set)\s+/i, "")
-    .replace(/\b(to|in|for|on|as)\s+(the\s+)?(meal\s+planner|meals?|today's|todays|today|tomorrow's|tomorrows|tomorrow|this|next|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/gi, "")
-    .replace(/\b(today's|todays|today|tomorrow's|tomorrows|tomorrow|monday|tuesday|wednesday|thursday|friday|saturday|sunday|this|next)\b/gi, "")
+export const extractMealName = (text = "") => {
+  let cleaned = normalizeUserTypos(text)
+    .replace(/^(?:please\s+)?(?:add|put|include|plan|create|make|set|cook|have)\s+/i, "")
+    .replace(new RegExp(`\\b(?:to|in|for|on|as)\\s+(?:the\\s+)?(?:meal\\s+planner|meals?|breakfast|lunch|dinner|snack|today'?s?|tomorrow'?s?|tonight|this evening|yesterday|this|next|${WEEKDAY_NAMES_ALT}|${MONTH_NAMES_ALT})\\b`, "gi"), "")
+    .replace(new RegExp(`\\b(?:on|by|for)?\\s*(?:${MONTH_NAMES_ALT})\\s+\\d{1,2}(?:st|nd|rd|th)?(?:,?\\s*\\d{4})?\\b`, "gi"), "")
+    .replace(new RegExp(`\\b(?:on|by|for)?\\s*\\d{1,2}(?:st|nd|rd|th)?\\s+(?:of\\s+)?(?:${MONTH_NAMES_ALT})(?:,?\\s*\\d{4})?\\b`, "gi"), "")
+    .replace(/\bin\s+\d+\s+(?:days?|weeks?)\b/gi, "")
+    .replace(new RegExp(`\\b(?:today'?s?|tomorrow'?s?|tonight|this evening|yesterday|${WEEKDAY_NAMES_ALT}|this|next)\\b`, "gi"), "")
     .replace(/\b(breakfast|lunch|dinner|snack|meal|food)\b/gi, "")
-    .replace(/^(for|as|is|should be)\s+/i, "")
-    .replace(/\s+(for|as|is|should be)$/i, "")
+    .replace(/^(for|as|is|should be|on|to|in|at)\s+/i, "")
+    .replace(/\s+(for|as|is|should be|on|to|in|at)$/i, "")
+    .replace(/\s+/g, " ")
     .trim();
 
   cleaned = cleaned.replace(/^[\s,:\-]+|[\s,:\-]+$/g, "").trim();
@@ -414,23 +547,29 @@ const handleHabitsQuery = (contextData) => {
 
 // QUERY_MONEY Handler ("how much did i spend", "expenses this month")
 const handleMoneyQuery = (text, dateInfo, contextData) => {
-  const { expenses = [] } = contextData;
+  const { expenses = [], currency = "AED", locale = "en-US", today } = contextData;
+  const fmt = (amt) => {
+    try {
+      return new Intl.NumberFormat(locale, { style: "currency", currency }).format(Number(amt) || 0);
+    } catch {
+      return `${currency} ${(Number(amt) || 0).toLocaleString()}`;
+    }
+  };
   const lower = text.toLowerCase();
+  const currentMonthStr = (today || new Date().toISOString().slice(0, 10)).slice(0, 7);
 
   if (lower.includes("income")) {
-    const currentMonthStr = new Date().toISOString().slice(0, 7);
     const totalIncome = expenses
       .filter((e) => e.type === "income" && e.date?.startsWith(currentMonthStr))
       .reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
-    return `💰 Total Income for this month: AED ${totalIncome.toLocaleString()}`;
+    return `💰 Total Income for this month: ${fmt(totalIncome)}`;
   }
 
   if (lower.includes("month")) {
-    const currentMonthStr = new Date().toISOString().slice(0, 7);
     const monthTotal = expenses
       .filter((e) => e.type !== "income" && e.date?.startsWith(currentMonthStr))
       .reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
-    return `💳 Total Expenses for this month: AED ${monthTotal.toLocaleString()}`;
+    return `💳 Total Expenses for this month: ${fmt(monthTotal)}`;
   }
 
   const todayExpenses = expenses.filter((e) => e.type !== "income" && e.date === dateInfo.dateStr);
@@ -439,7 +578,7 @@ const handleMoneyQuery = (text, dateInfo, contextData) => {
   if (todayExpenses.length === 0) {
     return `You haven't logged any expenses for ${dateInfo.label}.`;
   }
-  return `💳 Expenses for ${dateInfo.label} (Total: AED ${todayTotal}):\n\n` + todayExpenses.map((e) => `• ${e.title}: AED ${e.amount} [${e.category || "Other"}]`).join("\n");
+  return `💳 Expenses for ${dateInfo.label} (Total: ${fmt(todayTotal)}):\n\n` + todayExpenses.map((e) => `• ${e.title || e.description}: ${fmt(e.amount)} [${e.category || "Other"}]`).join("\n");
 };
 
 // QUERY_NOTES Handler ("my notes", "notes about plumber")
@@ -554,8 +693,8 @@ export const evaluateQueryIntent = (text = "", contextData = {}) => {
  * Stage 1: Classifies Level 1 Intent (GREETING/CASUAL, QUERY, CREATE, UNKNOWN)
  * Stage 2: Classifies Level 2 Type (QUERY_TODAY, QUERY_TASKS, CREATE_TASK, etc.)
  */
-export const parseSingleCommand = (text = "", contextData = {}) => {
-  const trimmed = text.trim();
+export const parseSingleCommand = (text = "", contextData = {}, convContext = null) => {
+  const trimmed = normalizeUserTypos((text || "").trim());
   if (!trimmed) return null;
 
   const lower = trimmed.toLowerCase();
@@ -596,8 +735,14 @@ export const parseSingleCommand = (text = "", contextData = {}) => {
 
   const isCorrection = /(you wrong|you're wrong|you missed|already there|is there|wrong go to|you got it wrong|missed my)/i.test(lower);
 
+  // CRITICAL: Check natural task with explicit appointment/doctor/date BEFORE read-only query trap!
+  const isStandaloneNaturalTask =
+    /\b(appointment|dentist|doctor|meeting|checkup|interview|flight)\b/i.test(lower) &&
+    !isQuestionPattern &&
+    !/(do i have|any |show |list |what)/i.test(lower);
+
   // If input is a query domain OR question pattern OR standalone date OR correction AND has NO write action verb -> LEVEL 1: QUERY (READ-ONLY)
-  if ((isQueryDomain || isQuestionPattern || isStandaloneDate || isCorrection) && !hasWriteActionVerb) {
+  if ((isQueryDomain || isQuestionPattern || isStandaloneDate || isCorrection) && !hasWriteActionVerb && !isStandaloneNaturalTask && !/\b(breakfast|lunch|dinner|snack|tonight)\b/i.test(lower)) {
     const { queryType, answer } = evaluateQueryIntent(trimmed, contextData);
     console.log("[CommandCenter Router]", {
       input: trimmed,
@@ -616,8 +761,9 @@ export const parseSingleCommand = (text = "", contextData = {}) => {
     };
   }
 
-  const dateInfo = parseNaturalDate(trimmed);
-  const timeStr = parseTime(trimmed);
+  const dateInfo = parseNaturalDate(trimmed, convContext?.activeDate || null, contextData?.today || null);
+  const explicitTimeStr = parseTime(trimmed, true);
+  const timeStr = explicitTimeStr || "09:00";
 
   // LEVEL 1 — EXPLICIT WRITE ACTIONS (CREATE / UPDATE / DELETE)
 
@@ -625,14 +771,17 @@ export const parseSingleCommand = (text = "", contextData = {}) => {
   const isIncome = /(salary|received|earned|got paid|income|freelance payment|received aed|received \$|got aed|got \$)/i.test(lower) && !/(spent|paid for|bought)/i.test(lower) && hasWriteActionVerb;
   if (isIncome) {
     const amount = parseAmount(trimmed) || 0;
+    const detectedCurrency = parseCurrencyCode(trimmed, contextData?.currency || "AED");
     let title = trimmed
-      .replace(/(salary|received|earned|got paid|from freelance work|as a gift|today|tomorrow)/gi, "")
-      .replace(/(aed|\$|dhs|dirhams?|\d+)/gi, "")
+      .replace(/\b(add|create|log|salary|received|earned|got paid|income|from freelance work|as a gift|today|tomorrow|yesterday)\b/gi, "")
+      .replace(CURRENCY_TOKEN_REGEX, "")
+      .replace(/\d+(?:\.\d+)?/g, "")
+      .replace(/\s+/g, " ")
       .trim();
     if (!title || title.length < 2) {
       title = lower.includes("salary") ? "Salary" : lower.includes("freelance") ? "Freelance Work" : "Income";
     } else {
-      title = title.charAt(0).toUpperCase() + title.slice(1);
+      title = toTitleCase(title);
     }
     const category = inferIncomeCategory(trimmed);
 
@@ -644,28 +793,37 @@ export const parseSingleCommand = (text = "", contextData = {}) => {
       entities: {
         title,
         amount,
+        currency: detectedCurrency,
         category,
         date: dateInfo.dateStr,
         dateLabel: dateInfo.label,
         type: "income",
-        note: `Captured via Command Center: "${trimmed}"`,
+        note: `Captured via Sam: "${trimmed}"`,
       },
     };
   }
 
-  // B. EXPENSE
-  const isExpense = /(spent|paid|bought at|cost me|aed|dirhams|dhs|\$)/i.test(lower) && parseAmount(trimmed) !== null && !/(salary|received|earned|got paid)/i.test(lower);
+  // B. EXPENSE (must run BEFORE grocery so "Add expense 50 AED groceries today" parses as Expense)
+  const isExpense =
+    (/(^|\s)(expense|spent|paid|bought at|cost me)\b/i.test(lower) ||
+      (CURRENCY_TOKEN_REGEX.test(trimmed) && hasWriteActionVerb)) &&
+    parseAmount(trimmed) !== null &&
+    !/(salary|received|earned|got paid)/i.test(lower);
   if (isExpense) {
     const amount = parseAmount(trimmed) || 0;
+    const detectedCurrency = parseCurrencyCode(trimmed, contextData?.currency || "AED");
+    const category = inferExpenseCategory(trimmed);
     let merchant = trimmed
-      .replace(/i spent|spent|paid|aed|dirhams?|dhs|\$|\d+(?:\.\d+)?|at|for|today|tomorrow|yesterday/gi, "")
+      .replace(/\b(please|add|an?|new|log|record|create|i\s+spent|spent|paid|expense|cost\s+me|at|for|on|today|tomorrow|yesterday|tonight)\b/gi, "")
+      .replace(new RegExp(CURRENCY_TOKEN_REGEX.source, "gi"), "")
+      .replace(/\d+(?:\.\d+)?/g, "")
+      .replace(/\s+/g, " ")
       .trim();
     if (!merchant || merchant.length < 2) {
-      merchant = inferExpenseCategory(trimmed);
+      merchant = category;
     } else {
       merchant = merchant.charAt(0).toUpperCase() + merchant.slice(1);
     }
-    const category = inferExpenseCategory(trimmed);
 
     console.log("[CommandCenter Router]", { input: trimmed, topIntent: "CREATE", entity: "EXPENSE", actionOrQuery: "ACTION", confidence: 0.95, finalRoute: "createExpense" });
     return {
@@ -675,25 +833,31 @@ export const parseSingleCommand = (text = "", contextData = {}) => {
       entities: {
         title: merchant,
         amount,
+        currency: detectedCurrency,
         category,
         date: dateInfo.dateStr,
         dateLabel: dateInfo.label,
         paymentMethod: "Card / Cash",
         type: "expense",
-        note: `Captured via Command Center: "${trimmed}"`,
+        note: `Captured via Sam: "${trimmed}"`,
       },
     };
   }
 
-  // C. MEAL PLANNER
-  const isMeal = /(meal|dinner|lunch|breakfast|snack|biryani|dosa|curry|chapati|pasta|burger|pizza|salad|soup|cook|plan meal|plan food)/i.test(lower) && !/(add.*to groceries|buy.*groceries|shopping list)/i.test(lower) && (hasWriteActionVerb || /^(add|plan)\s+/i.test(lower));
-  if (isMeal) {
+  // C. MEAL PLANNER (works for ANY dish worldwide — Sadya, Dosa, Shawarma, Ramen, Pasta, Tacos, etc.)
+  const hasMealSlotWord = /\b(breakfast|lunch|dinner|snack|tonight)\b/i.test(lower);
+  const isMeal =
+    (hasMealSlotWord ||
+      /(meal|biryani|dosa|sadya|curry|chapati|pasta|burger|pizza|salad|soup|shawarma|ramen|tacos|sushi|pho|paella|avial|sambar|puttu|appam|kabsa|mandi|hummus|falafel|idli|paratha|noodles|stir fry|fried rice|steak|cook|plan meal|plan food)/i.test(lower)) &&
+    !/(add.*to groceries|buy.*groceries|shopping list|expense|spent|paid|cost)/i.test(lower) &&
+    (hasWriteActionVerb || /^(add|plan|cook|have)\s+/i.test(lower) || hasMealSlotWord);
+  if (isMeal && !isQuestionPattern) {
     let mealType = "dinner";
     if (/\bbreakfast\b/i.test(lower)) mealType = "breakfast";
     else if (/\blunch\b/i.test(lower)) mealType = "lunch";
     else if (/\bsnack\b/i.test(lower)) mealType = "snack";
 
-    const mealName = extractMealName(trimmed, mealType);
+    const mealName = extractMealName(trimmed);
 
     console.log("[CommandCenter Router]", { input: trimmed, topIntent: "CREATE", entity: "MEAL", actionOrQuery: "ACTION", confidence: 0.9, finalRoute: "createMeal" });
     return {
@@ -703,10 +867,12 @@ export const parseSingleCommand = (text = "", contextData = {}) => {
       entities: {
         mealName,
         mealType,
-        dateStr: dateInfo.weekStartStr,
+        dateStr: dateInfo.dateStr, // EXACT calendar date (tomorrow = tomorrow, NOT past Monday!)
         dateLabel: dateInfo.label,
         day: dateInfo.weekday,
-        notes: `Planned via Command Center`,
+        servings: 2,
+        isExplicitDate: dateInfo.isExplicitDate,
+        notes: `Planned via Sam`,
         ingredients: [],
       },
     };
@@ -739,24 +905,32 @@ export const parseSingleCommand = (text = "", contextData = {}) => {
   }
 
   // E. HABIT
-  const isHabit = /(habit|walked|workout|meditated|drank.*water|exercise|gym|read.*pages|running|run|journaled)/i.test(lower) && !isQuestionPattern;
+  const isHabit = /(habit|walked|workout|meditated|drank.*water|drink\s+.*water|exercise|gym|read.*pages|running|run|journaled)/i.test(lower) && !isQuestionPattern;
   if (isHabit) {
+    const isExplicitCreate = /\b(add|create|new|start|build)\s+(?:a\s+|new\s+)?habit\b/i.test(lower);
     let habitName = trimmed
-      .replace(/i|walked|for|minutes|today|drank|meditated|mark|complete|did/gi, "")
-      .replace(/\d+/g, "")
+      .replace(/^(?:please\s+)?(?:add|create|new|start|build)\s+(?:a\s+|an\s+|new\s+)?habit:?\s*/i, "")
+      .replace(/\b(i|mark|complete|completed|did|today|tomorrow)\b/gi, "")
+      .replace(/\s+/g, " ")
       .trim();
 
-    if (/\bwalk(ed)?\b/i.test(lower)) habitName = "Walking";
-    else if (/\bworkout|gym|exercise\b/i.test(lower)) habitName = "Workout";
-    else if (/\bwater\b/i.test(lower)) habitName = "Drink Water";
-    else if (/\bmeditat(ed)?\b/i.test(lower)) habitName = "Meditation";
+    if (/\bwalk(ed|ing)?\b/i.test(habitName) && !isExplicitCreate) habitName = "Walking";
+    else if (/\bworkout|gym|exercise\b/i.test(habitName) && !isExplicitCreate) habitName = "Workout";
+    else if (/\bwater\b/i.test(habitName) && !/\d+\s*(?:l|ml|liters?|cups?|glasses?)/i.test(habitName)) habitName = "Drink Water";
+    else if (/\bmeditat(e|ed|ing|ion)\b/i.test(habitName) && !isExplicitCreate) habitName = "Meditation";
     else if (!habitName) habitName = "Daily Habit";
-    else habitName = habitName.charAt(0).toUpperCase() + habitName.slice(1);
+    else habitName = toTitleCase(habitName);
 
     const existingHabits = contextData.habits || [];
-    const matched = existingHabits.find(
-      (h) => h.name.toLowerCase().includes(habitName.toLowerCase()) || habitName.toLowerCase().includes(h.name.toLowerCase())
-    );
+    const matched = !isExplicitCreate
+      ? existingHabits.find(
+          (h) => (h.name || "").toLowerCase() === habitName.toLowerCase()
+        )
+      : null;
+
+    let frequency = "daily";
+    if (/\bweekdays?\b/i.test(lower)) frequency = "weekdays";
+    else if (/\bweekends?\b/i.test(lower)) frequency = "weekends";
 
     console.log("[CommandCenter Router]", { input: trimmed, topIntent: "ACTION", entity: "HABIT", actionOrQuery: "ACTION", confidence: 0.88, finalRoute: "habitAction" });
     return {
@@ -768,20 +942,18 @@ export const parseSingleCommand = (text = "", contextData = {}) => {
         habitId: matched ? matched.id : null,
         isExisting: Boolean(matched),
         date: dateInfo.dateStr,
+        frequency,
+        target: "",
         action: matched ? "complete" : "create",
       },
     };
   }
 
-  // F. REMINDER
+  // F. REMINDER (also treated as task with time & category if it looks like an action reminder)
   const isReminder = /^remind me/i.test(lower) || /\bremind me to\b/i.test(lower) || /\breminder\b/i.test(lower);
   if (isReminder && hasWriteActionVerb) {
-    let title = trimmed
-      .replace(/^remind me to|^remind me about|^remind me|^reminder:?/gi, "")
-      .replace(/\s+(tomorrow|today|at\s+\d+.*|on\s+\w+)$/gi, "")
-      .trim();
-    if (!title) title = "Reminder";
-    else title = title.charAt(0).toUpperCase() + title.slice(1);
+    const title = cleanTitle(trimmed);
+    const niceTitle = title ? title.charAt(0).toUpperCase() + title.slice(1) : "Reminder";
 
     console.log("[CommandCenter Router]", { input: trimmed, topIntent: "CREATE", entity: "REMINDER", actionOrQuery: "ACTION", confidence: 0.95, finalRoute: "createReminder" });
     return {
@@ -789,10 +961,12 @@ export const parseSingleCommand = (text = "", contextData = {}) => {
       intent: "REMINDER_CREATE",
       confidence: 0.95,
       entities: {
-        title,
+        title: niceTitle,
         date: dateInfo.dateStr,
         dateLabel: dateInfo.label,
-        time: timeStr,
+        time: explicitTimeStr || "09:00",
+        category: inferTaskCategory(niceTitle),
+        isExplicitDate: dateInfo.isExplicitDate,
         notes: trimmed,
       },
     };
@@ -818,14 +992,15 @@ export const parseSingleCommand = (text = "", contextData = {}) => {
     };
   }
 
-  // H. CONVERSATIONAL TASK CREATE
-  const isTaskStatement =
+  // H. CONVERSATIONAL TASK CREATE (also captures standalone natural tasks with dates like "Doctor appointment on January 7")
+  const hasExplicitTaskPhrase =
     /^(i\s+(want|need|have|should|must|would\s+like)\s+to|going\s+to|have\s+to|got\s+to|plan\s+to|need\s+to)\s+/i.test(lower) ||
-    /\b(on\s+my\s+tasks|to\s+my\s+tasks|to\s+tasks|add\s+to\s+task|just\s+add|put\s+on\s+tasks|doctor|appointment|meeting|workout|gym)\b/i.test(lower) ||
-    /^(add|create|make|buy|finish|call|schedule|book|renew|clean|go\s+to|visit)\s+/i.test(lower) ||
+    /\b(on\s+my\s+tasks|to\s+my\s+tasks|to\s+tasks|add\s+to\s+task|just\s+add|put\s+on\s+tasks|doctor|dentist|appointment|meeting|interview|flight|checkup)\b/i.test(lower) ||
+    /^(add|create|make|buy|finish|call|schedule|book|renew|clean|go\s+to|visit|submit|pay|pick\s+up)\s+/i.test(lower) ||
     /^(add task|create task|put on task)/i.test(lower);
+  const isTaskStatement = hasExplicitTaskPhrase && !isQuestionPattern;
 
-  if (isTaskStatement && !isQuestionPattern) {
+  if (isTaskStatement) {
     let taskTitle = cleanTitle(trimmed);
     if (!taskTitle || taskTitle.length < 2) taskTitle = trimmed;
 
@@ -836,10 +1011,12 @@ export const parseSingleCommand = (text = "", contextData = {}) => {
       confidence: 0.9,
       entities: {
         title: taskTitle.charAt(0).toUpperCase() + taskTitle.slice(1),
-        dueDate: dateInfo.dateStr,
-        dueDateLabel: dateInfo.label,
-        priority: /\b(urgent|asap|important)\b/i.test(lower) ? "High" : "Medium",
-        category: /(work|client|project|code|react)/i.test(lower) ? "Work" : "Personal",
+        dueDate: dateInfo.isExplicitDate ? dateInfo.dateStr : null,
+        dueDateLabel: dateInfo.isExplicitDate ? dateInfo.label : "",
+        time: explicitTimeStr,
+        isExplicitDate: dateInfo.isExplicitDate,
+        priority: /\b(urgent|asap|important|high)\b/i.test(lower) ? "High" : /\blow\b/i.test(lower) ? "Low" : "Medium",
+        category: inferTaskCategory(taskTitle),
       },
     };
   }
@@ -887,8 +1064,9 @@ export const parseSingleCommand = (text = "", contextData = {}) => {
       title: fallbackTitle.charAt(0).toUpperCase() + fallbackTitle.slice(1),
       dueDate: dateInfo.dateStr,
       dueDateLabel: dateInfo.label,
-      priority: "Medium",
-      category: "Personal",
+      time: explicitTimeStr,
+      priority: /\b(urgent|asap|important|high)\b/i.test(lower) ? "High" : "Medium",
+      category: inferTaskCategory(fallbackTitle),
     },
   };
 };
@@ -957,7 +1135,7 @@ export const parseUniversalCommand = (input = "", contextData = {}, chatHistory 
   const trimmed = input.trim();
   if (!trimmed) return [];
 
-  const todayStr = new Date().toISOString().slice(0, 10);
+  const todayStr = contextData?.today || new Date().toISOString().slice(0, 10);
   const convContext = resolveSamConversationContext(chatHistory, todayStr);
 
   const clauses = splitMultiCommands(trimmed);

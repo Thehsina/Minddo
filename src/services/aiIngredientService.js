@@ -8,7 +8,7 @@
 import { isSupabaseConfigured, supabase } from "../supabase.js";
 
 const SYSTEM_PROMPT = `
-You are Mindo's globally knowledgeable culinary AI assistant.
+You are Minddo's globally knowledgeable culinary AI assistant.
 
 Food names may come from ANY country, region, culture, language, cuisine, or culinary tradition worldwide.
 Examples include:
@@ -631,7 +631,7 @@ export async function suggestIngredients(mealName, servings = 4) {
   }
 
   const requestId = Math.random().toString(36).slice(2, 9);
-  console.log(`=== MINDO INGREDIENT GENERATION ===`);
+  console.log(`=== MINDDO INGREDIENT GENERATION ===`);
   console.log(`[Meal AI] Input meal: "${cleanName}" (Request ID: ${requestId})`);
 
   let aiResponse = await callAIModel(SYSTEM_PROMPT, cleanName, servings);

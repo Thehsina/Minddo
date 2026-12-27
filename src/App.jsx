@@ -9,6 +9,7 @@ import ReminderCenter from "./reminders/ReminderCenter";
 import Layout from "./components/Layout";
 import MinddoSplashScreen from "./components/MinddoSplashScreen";
 import { ThemeProvider } from "./ThemeContext";
+import { LocaleProvider, useLocale } from "./LocaleContext";
 import { AuthProvider, useAuth } from "./AuthContext";
 import { SplashProvider, useSplash, SPLASH_ANIMATION_DURATION } from "./SplashContext";
 import { fetchUserProfile } from "./redux/profileSlice";
@@ -46,12 +47,14 @@ function DemoRouteLauncher() {
   const dispatch = useDispatch();
   const navigate = useNavigate();
   const { setUser } = useAuth();
+  const { activateDemoLocale } = useLocale();
 
   useEffect(() => {
     let active = true;
     startSupabaseDemoSession(dispatch)
       .then((demoUser) => {
         if (!active) return;
+        activateDemoLocale();
         if (setUser && demoUser) setUser(demoUser);
         navigate("/dashboard", { replace: true });
       })
@@ -61,7 +64,7 @@ function DemoRouteLauncher() {
     return () => {
       active = false;
     };
-  }, [dispatch, navigate, setUser]);
+  }, [dispatch, navigate, setUser, activateDemoLocale]);
 
   return <RouteFallback />;
 }
@@ -210,13 +213,15 @@ function AppContent() {
 export default function App() {
   return (
     <ThemeProvider>
-      <AuthProvider>
-        <BrowserRouter>
-          <SplashProvider>
-            <AppContent />
-          </SplashProvider>
-        </BrowserRouter>
-      </AuthProvider>
+      <LocaleProvider>
+        <AuthProvider>
+          <BrowserRouter>
+            <SplashProvider>
+              <AppContent />
+            </SplashProvider>
+          </BrowserRouter>
+        </AuthProvider>
+      </LocaleProvider>
     </ThemeProvider>
   );
 }

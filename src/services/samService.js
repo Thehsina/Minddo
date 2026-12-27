@@ -1,4 +1,5 @@
-import { parseUniversalCommand } from "./commandParserService";
+import { parseUniversalCommand, parseNaturalDate, parseTime, parseAmount } from "./commandParserService";
+import { formatMoney } from "../utils/localeData";
 
 /**
  * Sam Assistant Orchestrator Service
@@ -16,55 +17,82 @@ function handleSmartLocalPrompts(rawText, context) {
 
   const activeTasks = tasks.filter((t) => !t.completed);
   const todayStr = context.today;
-  const dueToday = activeTasks.filter((t) => (t.dueDate || "").startsWith(todayStr));
+  const dueTodayAll = tasks.filter((t) => (t.dueDate || "").slice(0, 10) === todayStr);
+  const dueTodayActive = dueTodayAll.filter((t) => !t.completed);
+  const dueTodayDone = dueTodayAll.filter((t) => t.completed);
   const overdue = activeTasks.filter((t) => t.dueDate && t.dueDate.slice(0, 10) < todayStr);
 
-  // 1. "Add a task" (bare request)
+  const activeHabits = habits.filter((h) => h && h.archived !== true && !h.paused);
+  const todayDayShort = new Intl.DateTimeFormat("en-US", {
+    weekday: "short",
+    ...(context.timezone ? { timeZone: context.timezone } : {}),
+  }).format(new Date());
+  const isHabitScheduledOn = (h, dayShort) => {
+    if (h.frequency === "weekdays") return dayShort !== "Sat" && dayShort !== "Sun";
+    if (h.frequency === "weekends") return dayShort === "Sat" || dayShort === "Sun";
+    if (h.frequency === "custom") return Array.isArray(h.customDays) ? h.customDays.includes(dayShort) : true;
+    return true;
+  };
+  const todaysHabits = activeHabits.filter((h) => isHabitScheduledOn(h, todayDayShort));
+  const completions = context.completions || [];
+  const todaysHabitsDone = todaysHabits.filter((h) =>
+    completions.some((c) => c.habitId === h.id && c.completed && String(c.date || "").slice(0, 10) === todayStr)
+  );
+
+  // 1. "Add a task" (bare request) — ask user instead of creating a generic placeholder task
   if (/^(add a task|new task|create a task|add task)$/i.test(lower)) {
     return {
       source: "local",
-      replyText: "Sure! Tell me the task title and due date — or confirm below to add a quick task you can edit anytime.",
-      intentType: "mutation",
-      requiresConfirmation: true,
-      confirmationPrompt: "Create this starter task?",
-      actions: [
-        {
-          type: "CREATE_TASK",
-          entities: {
-            title: "Quick Task from Sam",
-            dueDate: todayStr,
-            priority: "Medium",
-            category: "Personal",
-          },
-        },
+      replyText:
+        "What task should I add? Type it naturally (for example: \"Add a task Buy milk tomorrow\" or \"Call dentist at 3pm\"), or tap a quick suggestion below:",
+      intentType: "clarification",
+      requiresConfirmation: false,
+      confirmationPrompt: null,
+      quickOptions: [
+        "Add a task Buy milk tomorrow",
+        "Add a task Call dentist at 3pm",
+        "Add a task Finish report today",
+        "Add habit Drink water",
       ],
+      actions: [],
     };
   }
 
-  // 2. "What's on my plate?"
+  // 2. "What's on my plate?" — exact Dashboard parity
   if (/what'?s on my plate|my plate|today'?s overview|what do i have today|my agenda/i.test(lower)) {
     const parts = [];
     if (overdue.length > 0) {
-      parts.push(`⚠️ Overdue (${overdue.length}): ${overdue.slice(0, 4).map((t) => t.title).join(", ")}`);
+      parts.push(`⚠️ Overdue (${overdue.length}): ${overdue.slice(0, 4).map((t) => t.title).join(", ")}${overdue.length > 4 ? ` +${overdue.length - 4} more` : ""}`);
     }
-    if (dueToday.length > 0) {
-      parts.push(`✅ Due today (${dueToday.length}): ${dueToday.slice(0, 5).map((t) => t.title).join(", ")}`);
-    } else if (overdue.length === 0) {
-      parts.push("✅ No tasks strictly due today.");
+    if (dueTodayAll.length > 0) {
+      const doneNote = dueTodayDone.length > 0 ? ` (${dueTodayDone.length} done, ${dueTodayActive.length} left)` : "";
+      parts.push(`✅ Due today (${dueTodayAll.length}${doneNote}): ${dueTodayAll.slice(0, 5).map((t) => (t.completed ? `~~${t.title}~~` : t.title)).join(", ")}`);
+    } else {
+      parts.push("✅ Due today (0): No tasks strictly due today.");
     }
-    const todayMeals = meals.filter((m) => (m.dateStr || "").startsWith(todayStr));
+    const todayWeekdayFull = new Intl.DateTimeFormat("en-US", {
+      weekday: "long",
+      ...(context.timezone ? { timeZone: context.timezone } : {}),
+    }).format(new Date());
+    const todayMeals = meals.filter(
+      (m) =>
+        (m.day && m.day.toLowerCase() === todayWeekdayFull.toLowerCase()) ||
+        String(m.dateStr || "").slice(0, 10) === todayStr
+    );
     if (todayMeals.length > 0) {
-      parts.push(`🍽️ Meals today: ${todayMeals.map((m) => `${m.type}: ${m.name}`).join(" · ")}`);
+      parts.push(`🍽️ Meals today (${todayMeals.length}): ${todayMeals.map((m) => `${m.type}: ${m.name}`).join(" · ")}`);
+    } else {
+      parts.push("🍽️ Meals today: None planned yet.");
     }
     const pendingGroceries = grocery.filter((g) => !g.completed);
-    if (pendingGroceries.length > 0) {
-      parts.push(`🛒 Groceries left: ${pendingGroceries.length} items`);
-    }
-    parts.push(`🔥 Active habits tracked: ${habits.filter((h) => !h.paused).length}`);
+    parts.push(`🛒 Groceries left: ${pendingGroceries.length} item${pendingGroceries.length === 1 ? "" : "s"}`);
+    parts.push(
+      `🔥 Habits: ${todaysHabits.length} scheduled today (${todaysHabitsDone.length} done), ${activeHabits.length} active total`
+    );
 
     return {
       source: "local",
-      replyText: `Here's what's on your plate today:\n\n${parts.join("\n")}`,
+      replyText: `Here's what's on your plate today (${tasks.length} total tasks · ${activeTasks.length} active):\n\n${parts.join("\n")}`,
       intentType: "query",
       requiresConfirmation: false,
       confirmationPrompt: null,
@@ -72,37 +100,64 @@ function handleSmartLocalPrompts(rawText, context) {
     };
   }
 
-  // 3. "Plan my week"
+  // 3. "Plan my week" — real 7-day plan (today + next 6 days), matching Dashboard/Tasks exactly
   if (/plan my week|weekly plan|plan week/i.test(lower)) {
-    const upcoming = activeTasks
-      .filter((t) => t.dueDate)
-      .sort((a, b) => (a.dueDate || "").localeCompare(b.dueDate || ""))
-      .slice(0, 6);
+    const [ty, tm, td] = todayStr.split("-").map(Number);
+    const baseDate = new Date(ty, tm - 1, td, 12, 0, 0);
+    const sections = [];
 
-    const lines = upcoming.length
-      ? upcoming.map((t) => `• ${t.dueDate.slice(0, 10)}: ${t.title} (${t.priority || "Normal"})`)
-      : ["• No scheduled tasks yet for this week."];
-
-    const suggestedActions = [];
-    if (activeTasks.length === 0) {
-      suggestedActions.push({
-        type: "CREATE_TASK",
-        entities: {
-          title: "Weekly review & goal check",
-          dueDate: todayStr,
-          priority: "High",
-          category: "Personal",
-        },
-      });
+    if (overdue.length > 0) {
+      sections.push(
+        `⚠️ Overdue (${overdue.length}):\n${overdue.slice(0, 6).map((t) => `• ${t.dueDate.slice(0, 10)} — ${t.title} (${t.priority || "Medium"})`).join("\n")}`
+      );
     }
+
+    let weekTaskCount = 0;
+    let busyDays = 0;
+    let freeDays = 0;
+    const dayLines = [];
+
+    for (let i = 0; i < 7; i++) {
+      const d = new Date(baseDate);
+      d.setDate(baseDate.getDate() + i);
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, "0");
+      const dayNum = String(d.getDate()).padStart(2, "0");
+      const dStr = `${y}-${m}-${dayNum}`;
+      const dayFull = d.toLocaleDateString("en-US", { weekday: "long" });
+      const dayShort = d.toLocaleDateString("en-US", { weekday: "short" });
+      const prettyDate = d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+      const dayLabel = i === 0 ? `Today · ${dayShort} ${prettyDate}` : i === 1 ? `Tomorrow · ${dayShort} ${prettyDate}` : `${dayShort} ${prettyDate}`;
+
+      const dayTasks = activeTasks.filter((t) => String(t.dueDate || "").slice(0, 10) === dStr);
+      const dayMeals = meals.filter((ml) => (ml.day || "").toLowerCase() === dayFull.toLowerCase());
+      const dayHabitsCount = activeHabits.filter((h) => isHabitScheduledOn(h, dayShort)).length;
+
+      weekTaskCount += dayTasks.length;
+      if (dayTasks.length > 0) busyDays++;
+      else freeDays++;
+
+      const taskText = dayTasks.length
+        ? dayTasks.map((t) => `${t.title} [${t.priority || "Medium"}]`).join(", ")
+        : "Free (no tasks due)";
+      const mealText = dayMeals.length
+        ? ` · 🍽 ${dayMeals.map((ml) => ml.name).join(", ")}`
+        : "";
+      dayLines.push(`• ${dayLabel}: ${taskText}${mealText} · 🔥 ${dayHabitsCount} habits`);
+    }
+
+    sections.push(`📅 Next 7 days (${weekTaskCount} active tasks due · ${busyDays} busy / ${freeDays} free):\n${dayLines.join("\n")}`);
+    sections.push(
+      `Summary matching Dashboard: ${tasks.length} total · ${tasks.filter((t) => t.completed).length} done · ${activeTasks.length} active · ${overdue.length} overdue · ${activeHabits.length} active habits (${todaysHabits.length} today).`
+    );
 
     return {
       source: "local",
-      replyText: `Here's your week at a glance (${activeTasks.length} active tasks, ${meals.length} planned meals):\n\n${lines.join("\n")}\n\nTip: Tackle overdue and High priority items first, then batch grocery shopping once.`,
-      intentType: suggestedActions.length ? "mutation" : "query",
-      requiresConfirmation: suggestedActions.length > 0,
-      confirmationPrompt: suggestedActions.length ? "Want me to add a weekly review task?" : null,
-      actions: suggestedActions,
+      replyText: `Here is your real 7-day plan:\n\n${sections.join("\n\n")}`,
+      intentType: "query",
+      requiresConfirmation: false,
+      confirmationPrompt: null,
+      actions: [],
     };
   }
 
@@ -188,14 +243,18 @@ function handleSmartLocalPrompts(rawText, context) {
         const c = e.category || "Other";
         catTotals[c] = (catTotals[c] || 0) + (Number(e.amount) || 0);
       });
-    const topCats = Object.entries(catTotals)
-      .sort((a, b) => b[1] - a[1])
-      .slice(0, 3)
-      .map(([c, amt]) => `• ${c}: AED ${amt.toFixed(2)}`);
+    const fmt = (amt) => formatMoney(amt, context.currency || "AED", context.locale || "en-US");
+    const sortedCats = Object.entries(catTotals).sort((a, b) => b[1] - a[1]);
+    const topCats = sortedCats.map(([c, amt]) => `• ${c}: ${fmt(amt)}`);
+    const catSum = sortedCats.reduce((s, [, amt]) => s + amt, 0);
+    const reconcileDiff = Math.round((spent - catSum) * 100) / 100;
+    if (Math.abs(reconcileDiff) >= 0.01) {
+      topCats.push(`• Other / Uncategorized: ${fmt(reconcileDiff)}`);
+    }
 
     return {
       source: "local",
-      replyText: `Budget check for this month (${monthTx.length} transactions):\n\n• Income: AED ${income.toFixed(2)}\n• Expenses: AED ${spent.toFixed(2)}\n• Net balance: AED ${net.toFixed(2)}${topCats.length ? `\n\nTop spending categories:\n${topCats.join("\n")}` : ""}`,
+      replyText: `Budget check for ${nowMonth} (${monthTx.length} transactions, ${context.currency || "AED"}):\n\n• Income: ${fmt(income)}\n• Expenses: ${fmt(spent)}\n• Net balance: ${fmt(net)}${topCats.length ? `\n\nAll spending categories (Total ${fmt(spent)}):\n${topCats.join("\n")}` : ""}`,
       intentType: "query",
       requiresConfirmation: false,
       confirmationPrompt: null,
@@ -206,17 +265,24 @@ function handleSmartLocalPrompts(rawText, context) {
   return null;
 }
 
-export async function processSamQuery({ message, chatHistory = [], contextData = {} }) {
+export async function processSamQuery({ message, chatHistory = [], contextData = {}, pendingDraft = null }) {
   const rawText = (message || "").trim();
   if (!rawText) return null;
 
   const now = new Date();
-  const today = now.toISOString().slice(0, 10);
-  const weekday = now.toLocaleDateString("en-US", { weekday: "long" });
+  const today = contextData.today || now.toISOString().slice(0, 10);
+  const weekday = now.toLocaleDateString("en-US", {
+    weekday: "long",
+    ...(contextData.timezone ? { timeZone: contextData.timezone } : {}),
+  });
 
   const context = {
     today,
     weekday,
+    country: contextData.country || "AE",
+    timezone: contextData.timezone || "Asia/Dubai",
+    currency: contextData.currency || "AED",
+    locale: contextData.locale || "en-AE",
     tasks: contextData.tasks || [],
     grocery: contextData.grocery || [],
     habits: contextData.habits?.habits || contextData.habits || [],
@@ -256,6 +322,93 @@ export async function processSamQuery({ message, chatHistory = [], contextData =
     console.info("[Sam Service] Backend call skipped/fallback triggered:", err.message);
   }
 
+  // Multi-turn follow-up completion (e.g. User: "Add doctor appointment" -> Sam: "When?" -> User: "January 7")
+  if (pendingDraft && pendingDraft.type) {
+    const dInfo = parseNaturalDate(rawText, null, today);
+    const tStr = parseTime(rawText, true);
+
+    if (pendingDraft.type === "task" && dInfo.isExplicitDate) {
+      return {
+        source: "local",
+        replyText: `Got it — I've updated **${pendingDraft.entities.title}** for ${dInfo.label}. Review and confirm below:`,
+        intentType: "mutation",
+        requiresConfirmation: true,
+        confirmationPrompt: null,
+        pendingDraft: null,
+        actions: [
+          {
+            type: "CREATE_TASK",
+            entities: {
+              ...pendingDraft.entities,
+              dueDate: dInfo.dateStr,
+              dueDateLabel: dInfo.label,
+              time: tStr || pendingDraft.entities.time || "",
+            },
+          },
+        ],
+      };
+    }
+
+    if (pendingDraft.type === "meal") {
+      const lowerReply = rawText.toLowerCase();
+      let slot = pendingDraft.entities.mealType || "";
+      if (/\bbreakfast\b/.test(lowerReply)) slot = "breakfast";
+      else if (/\blunch\b/.test(lowerReply)) slot = "lunch";
+      else if (/\bdinner\b/.test(lowerReply)) slot = "dinner";
+      else if (/\bsnack\b/.test(lowerReply)) slot = "snack";
+
+      const nextDate = dInfo.isExplicitDate ? dInfo.dateStr : pendingDraft.entities.dateStr || today;
+      const nextDay = dInfo.isExplicitDate ? dInfo.weekday : pendingDraft.entities.day || weekday;
+      if (slot && (dInfo.isExplicitDate || pendingDraft.entities.isExplicitDate)) {
+        return {
+          source: "local",
+          replyText: `Great — adding **${pendingDraft.entities.mealName}** for ${slot} on ${dInfo.isExplicitDate ? dInfo.label : nextDate}. Review and confirm below:`,
+          intentType: "mutation",
+          requiresConfirmation: true,
+          confirmationPrompt: null,
+          pendingDraft: null,
+          actions: [
+            {
+              type: "CREATE_MEAL",
+              entities: {
+                ...pendingDraft.entities,
+                mealType: slot,
+                dateStr: nextDate,
+                day: nextDay,
+                isExplicitDate: true,
+              },
+            },
+          ],
+        };
+      }
+    }
+
+    if (pendingDraft.type === "expense") {
+      const amt = parseAmount(rawText);
+      if (amt !== null && amt > 0) {
+        return {
+          source: "local",
+          replyText: `Got it — ${pendingDraft.entities.title} for ${formatMoney(amt, context.currency, context.locale)}. Review and confirm below:`,
+          intentType: "mutation",
+          requiresConfirmation: true,
+          confirmationPrompt: null,
+          pendingDraft: null,
+          actions: [
+            {
+              type: "CREATE_EXPENSE",
+              entities: {
+                ...pendingDraft.entities,
+                amount: amt,
+                currency: pendingDraft.entities.currency || context.currency,
+                date: dInfo.isExplicitDate ? dInfo.dateStr : pendingDraft.entities.date || today,
+              },
+            },
+          ],
+        };
+      }
+    }
+  }
+
   // First check high-priority smart local prompt handlers
   const smartReply = handleSmartLocalPrompts(rawText, context);
   if (smartReply) return smartReply;
@@ -271,6 +424,10 @@ export async function processSamQuery({ message, chatHistory = [], contextData =
       meals: context.meals,
       expenses: context.expenses,
       notes: context.notes,
+      currency: context.currency,
+      locale: context.locale,
+      today: context.today,
+      timezone: context.timezone,
     },
     (chatHistory || []).slice(-10)
   );
@@ -312,6 +469,24 @@ export async function processSamQuery({ message, chatHistory = [], contextData =
   if (isMulti) intentType = "brain_dump";
   if (isDelete) intentType = "confirmation";
   if (isAmbiguous) intentType = "clarification";
+
+  // Ask friendly follow-up instead of silently guessing today when a task has no date
+  if (actions.length === 1 && actions[0].type === "task" && !actions[0].entities?.isExplicitDate) {
+    const taskTitle = actions[0].entities?.title || "this task";
+    return {
+      source: "local",
+      replyText: `Sure! When would you like to schedule **${taskTitle}**? (e.g. "today", "tomorrow", "January 7", or "next Sunday at 6pm")`,
+      intentType: "clarification",
+      requiresConfirmation: false,
+      confirmationPrompt: null,
+      quickOptions: ["Today", "Tomorrow", "Next Monday", "In 3 days"],
+      pendingDraft: {
+        type: "task",
+        entities: actions[0].entities,
+      },
+      actions: [],
+    };
+  }
 
   const mappedActions = actions.map((act) => {
     let actionType = "CREATE_TASK";

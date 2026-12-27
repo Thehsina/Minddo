@@ -35,6 +35,7 @@ import SwipeableRow from "./SwipeableRow";
 import EmptyState from "./EmptyState";
 import PullToRefresh from "./PullToRefresh";
 import { triggerHaptic } from "../utils/haptics";
+import { useLocale } from "../LocaleContext";
 
 const defaultBucketLabel = (listType) => (listType === "monthly" ? "This Month" : "This Week");
 
@@ -227,6 +228,7 @@ function GroceryItemRow({
 
 export default function GroceryList() {
   const dispatch = useDispatch();
+  const { formatMoney } = useLocale();
   const items = useSelector((state) => state.grocery || []);
   const weeklyBudget = useSelector((state) => state?.profile?.weekly_grocery_budget || 120);
   const [showBudgetModal, setShowBudgetModal] = useState(false);
@@ -476,7 +478,7 @@ export default function GroceryList() {
             title="Set weekly grocery budget"
           >
             <Wallet className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>{weeklyBudget} AED</span>
+            <span>{formatMoney(weeklyBudget, undefined, { minimumFractionDigits: 0, maximumFractionDigits: 0 })}</span>
           </button>
         </div>
 
@@ -489,7 +491,7 @@ export default function GroceryList() {
             title="Set weekly grocery budget"
           >
             <Wallet className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Budget: {weeklyBudget} AED/wk</span>
+            <span>Budget: {formatMoney(weeklyBudget, undefined, { minimumFractionDigits: 0, maximumFractionDigits: 0 })}/wk</span>
           </button>
 
           {/* Weekly / Monthly Pill Toggle */}

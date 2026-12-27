@@ -1,7 +1,15 @@
-import { useState } from "react";
+import { useState, useMemo, useRef, useEffect } from "react";
 import { createPortal } from "react-dom";
 import { useTheme } from "../ThemeContext";
 import { useAuth } from "../AuthContext";
+import { useLocale } from "../LocaleContext";
+import {
+  COUNTRIES,
+  CURRENCIES,
+  DATE_FORMATS,
+  TIME_FORMATS,
+  getAllTimezones,
+} from "../utils/localeData";
 import { supabase, isSupabaseConfigured } from "../supabase";
 import { useSelector, useDispatch } from "react-redux";
 import { resetReduxStoreForExit } from "../demo/demoSession";
@@ -19,6 +27,10 @@ import {
   Type,
   Vibrate,
   Sparkles,
+  Globe,
+  Search,
+  ChevronDown,
+  Info,
 } from "lucide-react";
 import { ONBOARDING_STORAGE_KEY } from "../components/OnboardingModal";
 import { Link, useNavigate } from "react-router-dom";
@@ -32,9 +44,53 @@ import {
 export default function SettingsPage() {
   const { darkMode, toggleDarkMode, fontSize, setFontSize, hapticsEnabled, setHapticsEnabled } = useTheme();
   const { signOut, user, isDemo, setUser } = useAuth();
+  const {
+    country,
+    countryMeta,
+    timezone,
+    currency,
+    currencyMeta,
+    dateFormat,
+    timeFormat,
+    currencyNotice,
+    clearCurrencyNotice,
+    syncWarning,
+    updateLocalePrefs,
+    resetDemoLocale,
+    formatMoney,
+    formatDate,
+    formatTime,
+  } = useLocale();
   const dispatch = useDispatch();
   const profile = useSelector((state) => state.profile || {});
   const navigate = useNavigate();
+
+  const [countryDropdownOpen, setCountryDropdownOpen] = useState(false);
+  const [countrySearch, setCountrySearch] = useState("");
+  const countryDropdownRef = useRef(null);
+  const allTimezones = useMemo(() => getAllTimezones(), []);
+
+  useEffect(() => {
+    if (!countryDropdownOpen) return undefined;
+    const handleClickOutside = (e) => {
+      if (countryDropdownRef.current && !countryDropdownRef.current.contains(e.target)) {
+        setCountryDropdownOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, [countryDropdownOpen]);
+
+  const filteredCountries = useMemo(() => {
+    const q = countrySearch.trim().toLowerCase();
+    if (!q) return COUNTRIES;
+    return COUNTRIES.filter(
+      (c) =>
+        c.name.toLowerCase().includes(q) ||
+        c.code.toLowerCase().includes(q) ||
+        c.currency.toLowerCase().includes(q)
+    );
+  }, [countrySearch]);
 
   const [permission, setPermission] = useState(() => getBrowserNotificationPermission());
   const [notificationSettings, setNotificationSettings] = useState(() => readNotificationSettings());
@@ -128,6 +184,7 @@ export default function SettingsPage() {
   const handleLogout = async () => {
     if (isDemo) {
       await signOut();
+      resetDemoLocale();
       resetReduxStoreForExit(dispatch);
       navigate("/login", { replace: true });
       return;
@@ -335,10 +392,10 @@ export default function SettingsPage() {
                   <Vibrate className="w-4 h-4" aria-hidden="true" />
                 </div>
                 <div className="min-w-0">
-                  <h3 className="text-sm font-semibold text-slate-900 dark:text-white leading-tight truncate">
+                  <h3 className="text-sm font-semibold text-slate-900 dark:text-white leading-tight">
                     Haptic Feedback
                   </h3>
-                  <p className="text-xs text-slate-600 dark:text-slate-300 truncate">
+                  <p className="text-xs text-slate-600 dark:text-slate-300 leading-snug mt-0.5">
                     Gentle pulse when completing items
                   </p>
                 </div>
@@ -373,7 +430,244 @@ export default function SettingsPage() {
           </div>
         </div>
 
-        {/* Row 3: Push Notifications Card */}
+        {/* Row 3: Region, Timezone & Currency Preferences */}
+        <div className="lg:col-span-2 bento-card !p-3.5 sm:!p-4 rounded-2xl flex flex-col gap-3 !overflow-visible">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-8 h-8 bg-teal-100 dark:bg-teal-500/20 text-teal-700 dark:text-teal-300 rounded-xl flex items-center justify-center shrink-0">
+                <Globe className="w-4 h-4" aria-hidden="true" />
+              </div>
+              <div className="min-w-0">
+                <h3 className="text-sm font-semibold text-slate-900 dark:text-white leading-tight">
+                  Country, Timezone & Currency
+                </h3>
+                <p className="text-xs text-slate-600 dark:text-slate-300 leading-snug mt-0.5">
+                  Controls dates, reminders, and money formatting across the app
+                  {isDemo ? " (resets on Exit Demo)" : ""}.
+                </p>
+              </div>
+            </div>
+            <div className="text-xs font-semibold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 px-2.5 py-1 rounded-xl shrink-0">
+              {formatMoney(1200)} · {formatDate(new Date())} · {formatTime(new Date())}
+            </div>
+          </div>
+
+          {currencyNotice && (
+            <div
+              role="status"
+              className="flex items-start justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-200"
+            >
+              <div className="flex items-start gap-2">
+                <Info className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
+                <span>{currencyNotice}</span>
+              </div>
+              <button
+                type="button"
+                onClick={clearCurrencyNotice}
+                aria-label="Dismiss currency notice"
+                className="p-0.5 rounded-lg hover:bg-amber-200/60 dark:hover:bg-amber-500/25 cursor-pointer"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          )}
+
+          {syncWarning && !isDemo && (
+            <div className="flex items-start gap-2 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs text-indigo-800 dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-200">
+              <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
+              <span>{syncWarning}</span>
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            {/* Searchable Country Dropdown */}
+            <div className="relative flex flex-col gap-1" ref={countryDropdownRef}>
+              <label
+                htmlFor="settings-country-btn"
+                className="text-xs font-semibold text-slate-700 dark:text-slate-200"
+              >
+                Country
+              </label>
+              <button
+                id="settings-country-btn"
+                type="button"
+                aria-haspopup="listbox"
+                aria-expanded={countryDropdownOpen}
+                onClick={() => setCountryDropdownOpen((prev) => !prev)}
+                className="flex min-h-[44px] w-full items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 text-left text-sm text-slate-900 transition hover:border-[#703ceb]/50 focus:outline-none focus:ring-2 focus:ring-[#703ceb]/40 dark:border-slate-700 dark:bg-[#1a1a22] dark:text-white cursor-pointer"
+              >
+                <span className="flex items-center gap-2 truncate">
+                  <span aria-hidden="true">{countryMeta.flag}</span>
+                  <span className="truncate font-medium">{countryMeta.name}</span>
+                </span>
+                <ChevronDown className="h-4 w-4 shrink-0 text-slate-500 dark:text-slate-300" aria-hidden="true" />
+              </button>
+
+              {countryDropdownOpen && (
+                <div className="absolute left-0 right-0 top-full z-40 mt-1.5 rounded-2xl border border-slate-200 bg-white p-2 shadow-xl dark:border-slate-700 dark:bg-[#181820]">
+                  <div className="relative mb-2">
+                    <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" aria-hidden="true" />
+                    <input
+                      type="text"
+                      value={countrySearch}
+                      onChange={(e) => setCountrySearch(e.target.value)}
+                      placeholder="Search country or currency..."
+                      aria-label="Search country"
+                      className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2 pl-8 pr-3 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#703ceb]/40 dark:border-slate-700 dark:bg-[#121218] dark:text-white"
+                      autoFocus
+                    />
+                  </div>
+                  <ul
+                    role="listbox"
+                    aria-label="Countries"
+                    className="max-h-56 overflow-y-auto space-y-0.5 pr-1"
+                  >
+                    {filteredCountries.length === 0 ? (
+                      <li className="px-3 py-2 text-xs text-slate-500 dark:text-slate-400">
+                        No matching country found.
+                      </li>
+                    ) : (
+                      filteredCountries.map((c) => {
+                        const selected = c.code === country;
+                        return (
+                          <li key={c.code}>
+                            <button
+                              type="button"
+                              role="option"
+                              aria-selected={selected}
+                              onClick={() => {
+                                updateLocalePrefs({ country: c.code });
+                                setCountryDropdownOpen(false);
+                                setCountrySearch("");
+                              }}
+                              className={`flex min-h-[38px] w-full items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-left text-xs transition cursor-pointer ${
+                                selected
+                                  ? "bg-[#703ceb] text-white font-semibold"
+                                  : "text-slate-800 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
+                              }`}
+                            >
+                              <span className="flex items-center gap-2 truncate">
+                                <span aria-hidden="true">{c.flag}</span>
+                                <span className="truncate">{c.name}</span>
+                              </span>
+                              <span className={`text-[11px] shrink-0 ${selected ? "text-indigo-100" : "text-slate-500 dark:text-slate-400"}`}>
+                                {c.currency}
+                              </span>
+                            </button>
+                          </li>
+                        );
+                      })
+                    )}
+                  </ul>
+                </div>
+              )}
+            </div>
+
+            {/* Timezone Selector */}
+            <div className="flex flex-col gap-1">
+              <label
+                htmlFor="settings-timezone"
+                className="text-xs font-semibold text-slate-700 dark:text-slate-200"
+              >
+                Timezone
+              </label>
+              <select
+                id="settings-timezone"
+                value={timezone}
+                onChange={(e) => updateLocalePrefs({ timezone: e.target.value })}
+                className="min-h-[44px] w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#703ceb]/40 dark:border-slate-700 dark:bg-[#1a1a22] dark:text-white"
+              >
+                {!allTimezones.includes(timezone) && (
+                  <option value={timezone}>{timezone}</option>
+                )}
+                {allTimezones.map((tz) => (
+                  <option key={tz} value={tz}>
+                    {tz}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {/* Currency Selector */}
+            <div className="flex flex-col gap-1">
+              <label
+                htmlFor="settings-currency"
+                className="text-xs font-semibold text-slate-700 dark:text-slate-200"
+              >
+                Currency
+              </label>
+              <select
+                id="settings-currency"
+                value={currency}
+                onChange={(e) => updateLocalePrefs({ currency: e.target.value })}
+                className="min-h-[44px] w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#703ceb]/40 dark:border-slate-700 dark:bg-[#1a1a22] dark:text-white"
+              >
+                {CURRENCIES.map((c) => (
+                  <option key={c.code} value={c.code}>
+                    {c.code} ({c.symbol}) — {c.name}
+                    {c.decimals === 3 ? " · 3 dec" : ""}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {/* Date Format */}
+            <div className="flex flex-col gap-1">
+              <label
+                htmlFor="settings-date-format"
+                className="text-xs font-semibold text-slate-700 dark:text-slate-200"
+              >
+                Date Format
+              </label>
+              <select
+                id="settings-date-format"
+                value={dateFormat}
+                onChange={(e) => updateLocalePrefs({ dateFormat: e.target.value })}
+                className="min-h-[44px] w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#703ceb]/40 dark:border-slate-700 dark:bg-[#1a1a22] dark:text-white"
+              >
+                {DATE_FORMATS.map((f) => (
+                  <option key={f.id} value={f.id}>
+                    {f.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {/* Time Format */}
+            <div className="flex flex-col gap-1">
+              <label
+                htmlFor="settings-time-format"
+                className="text-xs font-semibold text-slate-700 dark:text-slate-200"
+              >
+                Time Format
+              </label>
+              <select
+                id="settings-time-format"
+                value={timeFormat}
+                onChange={(e) => updateLocalePrefs({ timeFormat: e.target.value })}
+                className="min-h-[44px] w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#703ceb]/40 dark:border-slate-700 dark:bg-[#1a1a22] dark:text-white"
+              >
+                {TIME_FORMATS.map((f) => (
+                  <option key={f.id} value={f.id}>
+                    {f.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="flex flex-col justify-end text-[11px] text-slate-600 dark:text-slate-300 leading-snug pb-1">
+              <span>
+                Active: <strong>{currencyMeta.code}</strong> ({currencyMeta.decimals} decimals) in{" "}
+                <strong>{timezone}</strong>.
+              </span>
+              <span className="text-slate-500 dark:text-slate-400">
+                Changing currency updates display only and never alters saved numbers.
+              </span>
+            </div>
+          </div>
+        </div>
+
+        {/* Row 4: Push Notifications Card */}
         <div className="bento-card !p-2.5 sm:!p-3.5 rounded-2xl flex flex-col justify-between shrink-0 hover:border-blue-300/60 dark:hover:border-blue-500/40 transition-all">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">

@@ -8,6 +8,7 @@ import { toggleTaskFirestore } from "../redux/tasksSlice";
 import { CalendarDays, Edit2, CheckCircle2, Circle, X, ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { formatDue, parseTaskDate } from "../utils/dateUtils";
 import EmptyState from "../components/EmptyState";
+import { useLocale } from "../LocaleContext";
 import "react-big-calendar/lib/css/react-big-calendar.css";
 
 const locales = {
@@ -156,6 +157,7 @@ function CalendarToolbar({ label, onNavigate, onView, view }) {
 
 export default function CalendarPage() {
   const tasks = useSelector((state) => state.tasks);
+  const { getToday } = useLocale();
   const dispatch = useDispatch();
   const navigate = useNavigate();
   const [view, setView] = useState("month");
@@ -237,8 +239,7 @@ export default function CalendarPage() {
   };
 
   const dayPropGetter = (date) => {
-    const today = new Date();
-    const isToday = format(date, "yyyy-MM-dd") === format(today, "yyyy-MM-dd");
+    const isToday = format(date, "yyyy-MM-dd") === getToday();
 
     return {
       style: {

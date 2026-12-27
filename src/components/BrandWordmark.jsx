@@ -12,22 +12,20 @@ export default function BrandWordmark({
 
   return (
     <div className={`inline-flex items-center justify-center ${className}`}>
-      {/* Light mode: original Minddo logo image */}
+      {/* Light mode: single original Minddo logo image */}
       <img
         src={mindoLogo}
         alt="Minddo"
-        className={`${imgClassName || defaultImgClass} dark:hidden`}
-        style={{ display: "block", maxWidth: "100%" }}
+        className={`brand-logo-light ${imgClassName || defaultImgClass} block max-w-full dark:hidden`}
       />
 
-      {/* Dark mode: crisp high-contrast white "mind" + luminous purple "do" wordmark */}
+      {/* Dark mode: ONLY pure white "minddo" text wordmark (zero icon/image, zero duplicate) */}
       <span
         aria-label="Minddo"
-        className="hidden dark:inline-flex items-center font-extrabold tracking-tight leading-none select-none"
-        style={{ fontSize: compact ? "1.85rem" : "2.4rem" }}
+        className="brand-logo-dark hidden dark:inline-flex items-center font-extrabold tracking-tight leading-none select-none whitespace-nowrap text-white"
+        style={{ fontSize: compact ? "1.65rem" : "2.4rem" }}
       >
-        <span className="text-white">mind</span>
-        <span className="text-[#a782f7]">do</span>
+        minddo
       </span>
 
       {showTagline && (

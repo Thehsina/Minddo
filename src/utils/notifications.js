@@ -109,7 +109,7 @@ export const normalizeNotification = (input = {}) => {
   return {
     id: input.id || `notification-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
     type: input.type || "system",
-    title: input.title || "Mindo update",
+    title: input.title || "Minddo update",
     message: input.message || "",
     createdAt: timestamp,
     scheduledAt,

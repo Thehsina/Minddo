@@ -13,13 +13,31 @@ import {
 import { BarChart3, TrendingUp, AlertTriangle, Wallet, Edit2, Check, X } from "lucide-react";
 import { formatLocalDate } from "../utils/dateUtils.js";
 import { setWeeklyGroceryBudget } from "../redux/profileSlice.js";
+import { useLocale } from "../LocaleContext.jsx";
 
-function CustomChartTooltip({ active, payload }) {
+function computeNiceAxis(maxValue) {
+  const safeMax = Math.max(maxValue, 100);
+  const rawStep = safeMax / 4;
+  const magnitude = Math.pow(10, Math.floor(Math.log10(rawStep)));
+  const normalized = rawStep / magnitude;
+  let step;
+  if (normalized <= 1) step = 1 * magnitude;
+  else if (normalized <= 2) step = 2 * magnitude;
+  else if (normalized <= 2.5) step = 2.5 * magnitude;
+  else if (normalized <= 5) step = 5 * magnitude;
+  else step = 10 * magnitude;
+  const top = Math.ceil(safeMax / step) * step;
+  const ticks = [];
+  for (let v = 0; v <= top; v += step) ticks.push(Math.round(v));
+  return { top, ticks };
+}
+
+function CustomChartTooltip({ active, payload, formatMoney }) {
   if (active && payload && payload.length) {
     const data = payload[0].payload;
     return (
-      <div className="rounded-xl border border-slate-200/90 dark:border-slate-800 bg-white/95 dark:bg-[#16171a]/95 p-2.5 shadow-xl backdrop-blur-md text-[11px] text-slate-900 dark:text-white min-w-[130px]">
-        <div className="font-extrabold text-slate-800 dark:text-slate-200 border-b border-slate-200 dark:border-slate-800 pb-1 mb-1 flex items-center justify-between">
+      <div className="rounded-xl border border-slate-200/90 dark:border-slate-800 bg-white/95 dark:bg-[#16171a]/95 p-2.5 shadow-xl backdrop-blur-md text-[11px] text-slate-900 dark:text-white min-w-[140px]">
+        <div className="font-extrabold text-slate-800 dark:text-slate-200 border-b border-slate-200 dark:border-slate-800 pb-1 mb-1 flex items-center justify-between gap-2">
           <span>{data.name}</span>
           <span className="text-[9px] font-normal text-slate-500 dark:text-slate-400">({data.range})</span>
         </div>
@@ -27,9 +45,9 @@ function CustomChartTooltip({ active, payload }) {
           <div className="flex items-center justify-between text-slate-600 dark:text-slate-300">
             <span className="flex items-center gap-1">
               <span className="h-1.5 w-1.5 rounded-full bg-[#703ceb]/50" />
-              Budget:
+              Target:
             </span>
-            <span className="font-bold text-slate-900 dark:text-white">{data.Budget} AED</span>
+            <span className="font-bold text-slate-900 dark:text-white">{formatMoney(data.Budget)}</span>
           </div>
           <div className="flex items-center justify-between text-slate-600 dark:text-slate-300">
             <span className="flex items-center gap-1">
@@ -45,14 +63,14 @@ function CustomChartTooltip({ active, payload }) {
                 data.isOverBudget ? "text-[#ef4444]" : "text-slate-900 dark:text-white"
               }`}
             >
-              {data.Spend} AED
+              {formatMoney(data.Spend)}
             </span>
           </div>
         </div>
         {data.isOverBudget && (
           <div className="mt-1 pt-1 border-t border-slate-200 dark:border-slate-800 flex items-center gap-1 text-[9px] font-bold text-[#ef4444]">
             <AlertTriangle className="h-2.5 w-2.5 shrink-0" />
-            <span>+{(data.Spend - data.Budget).toFixed(1)} AED over</span>
+            <span>+{formatMoney(data.Spend - data.Budget)} over</span>
           </div>
         )}
       </div>
@@ -63,6 +81,7 @@ function CustomChartTooltip({ active, payload }) {
 
 export default function GroceryBudgetCard({ onOpenBudgetModal, onCloseMobile }) {
   const dispatch = useDispatch();
+  const { formatMoney, currencyMeta, getToday } = useLocale();
   const expenses = useSelector((state) => (Array.isArray(state?.expenses) ? state.expenses : []));
   const weeklyBudget = useSelector((state) => state?.profile?.weekly_grocery_budget || 120);
 
@@ -71,10 +90,12 @@ export default function GroceryBudgetCard({ onOpenBudgetModal, onCloseMobile }) 
 
   const budgetNum = Number(weeklyBudget) || 120;
 
-  // 4 Weeks Grocery Spending vs. Budget Data
+  // 4 Weeks Grocery Spending vs. Budget Data (anchored to user's timezone today)
   const chartData = useMemo(() => {
     const weeks = [];
-    const now = new Date();
+    const todayStr = getToday();
+    const [ty, tm, td] = todayStr.split("-").map(Number);
+    const now = ty && tm && td ? new Date(ty, tm - 1, td, 12, 0, 0) : new Date();
 
     for (let i = 3; i >= 0; i--) {
       const end = new Date(now);
@@ -118,7 +139,12 @@ export default function GroceryBudgetCard({ onOpenBudgetModal, onCloseMobile }) 
     }
 
     return weeks;
-  }, [expenses, budgetNum]);
+  }, [expenses, budgetNum, getToday]);
+
+  const yAxisMeta = useMemo(() => {
+    const maxVal = Math.max(budgetNum, ...chartData.map((d) => d.Spend), 100);
+    return computeNiceAxis(maxVal);
+  }, [chartData, budgetNum]);
 
   const total4WeekSpend = useMemo(
     () => chartData.reduce((acc, curr) => acc + curr.Spend, 0),
@@ -155,7 +181,7 @@ export default function GroceryBudgetCard({ onOpenBudgetModal, onCloseMobile }) 
           <div className="flex items-center gap-1.5 shrink-0">
             <div className="text-right">
               <span className="text-xs sm:text-sm font-black text-slate-900 dark:text-white leading-none">
-                {total4WeekSpend.toFixed(0)} <span className="text-[9px] text-slate-400 font-semibold">AED</span>
+                {formatMoney(total4WeekSpend, undefined, { minimumFractionDigits: 0, maximumFractionDigits: 0 })}
               </span>
             </div>
 
@@ -223,7 +249,7 @@ export default function GroceryBudgetCard({ onOpenBudgetModal, onCloseMobile }) 
               title="Change weekly target"
             >
               <Wallet className="w-2.5 h-2.5" />
-              <span>{weeklyBudget} AED/wk</span>
+              <span>{formatMoney(weeklyBudget, undefined, { minimumFractionDigits: 0, maximumFractionDigits: 0 })}/wk</span>
               <Edit2 className="w-2 h-2 opacity-60" />
             </button>
           )}
@@ -258,13 +284,15 @@ export default function GroceryBudgetCard({ onOpenBudgetModal, onCloseMobile }) 
                 <YAxis
                   stroke="#64748b"
                   fontSize={10}
+                  width={46}
                   tickLine={false}
                   axisLine={false}
-                  domain={[0, Math.max(budgetNum, ...chartData.map((d) => d.Spend), 100)]}
-                  tickFormatter={(val) => `${val}`}
+                  domain={[0, yAxisMeta.top]}
+                  ticks={yAxisMeta.ticks}
+                  tickFormatter={(val) => `${currencyMeta.symbol === currencyMeta.code ? "" : currencyMeta.symbol}${val}`}
                 />
                 <Tooltip
-                  content={<CustomChartTooltip />}
+                  content={<CustomChartTooltip formatMoney={formatMoney} />}
                   cursor={{ fill: "rgba(112, 60, 235, 0.06)" }}
                 />
 
@@ -300,7 +328,7 @@ export default function GroceryBudgetCard({ onOpenBudgetModal, onCloseMobile }) 
       <div className="mt-1 pt-1 border-t border-slate-100 dark:border-slate-800/60 flex items-center justify-between text-[9px] text-slate-400">
         <span className="flex items-center gap-1">
           <TrendingUp className="h-2.5 w-2.5 text-[#703ceb]" />
-          Target: {weeklyBudget} AED
+          Target: {formatMoney(weeklyBudget, undefined, { minimumFractionDigits: 0, maximumFractionDigits: 0 })} ({currencyMeta.code})
         </span>
         <button
           type="button"

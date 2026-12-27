@@ -195,6 +195,8 @@ export const getWeeklyOverview = (contextData = {}, startDateStr = new Date().to
   return { startDateStr, days };
 };
 
+import { formatMoney } from "../utils/localeData";
+
 // MAIN UNIFIED QUERY DISPATCHER
 export const executeMindoQuery = (intentType = "QUERY_DAILY_PLAN", queryParams = {}, contextData = {}) => {
   const dateStr = queryParams.dateStr || new Date().toISOString().slice(0, 10);
@@ -216,7 +218,8 @@ export const executeMindoQuery = (intentType = "QUERY_DAILY_PLAN", queryParams =
     case "QUERY_EXPENSES":
     case "QUERY_MONEY": {
       const exp = getExpenses(contextData.expenses || [], "month", dateStr);
-      return `💰 Expenses for this month:\n• Total Spent: AED ${exp.totalSpent.toLocaleString()}\n• Total Income: AED ${exp.totalIncome.toLocaleString()}\n• Transactions: ${exp.itemCount}`;
+      const fmt = (amt) => formatMoney(amt, contextData.currency || "AED", contextData.locale || "en-US");
+      return `💰 Expenses for this month:\n• Total Spent: ${fmt(exp.totalSpent)}\n• Total Income: ${fmt(exp.totalIncome)}\n• Transactions: ${exp.itemCount}`;
     }
 
     case "QUERY_MEALS": {

@@ -5,6 +5,7 @@ import NotificationCenter from "./NotificationCenter";
 import { Settings, LogOut } from "lucide-react";
 import { getAvatarUrl } from "../utils/avatars";
 import { useAuth } from "../AuthContext";
+import { useLocale } from "../LocaleContext";
 import { resetReduxStoreForExit } from "../demo/demoSession";
 
 export default function MobileHeader() {
@@ -12,10 +13,12 @@ export default function MobileHeader() {
   const navigate = useNavigate();
   const dispatch = useDispatch();
   const { isDemo, signOut } = useAuth();
+  const { resetDemoLocale } = useLocale();
   const profile = useSelector((state) => state.profile || {});
 
   const handleExitDemo = async () => {
     await signOut();
+    resetDemoLocale();
     resetReduxStoreForExit(dispatch);
     navigate("/login", { replace: true });
   };

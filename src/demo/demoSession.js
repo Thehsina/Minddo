@@ -9,6 +9,20 @@ import { setExpenses, fetchExpensesFirestore } from "../redux/expensesSlice.js";
 import { setProfile, setWeeklyGroceryBudget, fetchUserProfile } from "../redux/profileSlice.js";
 
 export const DEMO_ACTIVE_KEY = "tm.demo.active";
+export const DEMO_LOCALE_STORAGE_KEY = "tm.demo.localePrefs";
+
+function clearLocalSamCaches() {
+  try {
+    if (typeof localStorage === "undefined") return;
+    Object.keys(localStorage).forEach((k) => {
+      if (k.startsWith("tm.sam_messages_")) {
+        localStorage.removeItem(k);
+      }
+    });
+  } catch {
+    // ignore storage errors
+  }
+}
 
 export function getDemoCredentials() {
   const env = typeof import.meta !== "undefined" && import.meta.env ? import.meta.env : {};
@@ -78,6 +92,23 @@ export async function startSupabaseDemoSession(dispatch) {
     );
   }
 
+  try {
+    if (typeof localStorage !== "undefined") {
+      localStorage.removeItem(DEMO_LOCALE_STORAGE_KEY);
+      localStorage.removeItem(`tm.sam_messages_${data.session.user.id}`);
+    }
+    if (typeof sessionStorage !== "undefined") {
+      sessionStorage.removeItem("minddo.reminderToast.shownKeys");
+    }
+  } catch {
+    // ignore storage errors
+  }
+  // Reset demo Sam chat cleanly on every fresh demo entry
+  try {
+    await supabase.from("sam_messages").delete().eq("user_id", data.session.user.id);
+  } catch {
+    // non-fatal if table or policy differs
+  }
   setDemoActive(true);
   await loadDemoDataFromSupabase(dispatch);
 
@@ -86,6 +117,17 @@ export async function startSupabaseDemoSession(dispatch) {
 
 export function resetReduxStoreForExit(dispatch) {
   setDemoActive(false);
+  clearLocalSamCaches();
+  try {
+    if (typeof localStorage !== "undefined") {
+      localStorage.removeItem(DEMO_LOCALE_STORAGE_KEY);
+    }
+    if (typeof sessionStorage !== "undefined") {
+      sessionStorage.removeItem("minddo.reminderToast.shownKeys");
+    }
+  } catch {
+    // ignore storage errors
+  }
   if (!dispatch) return;
   dispatch(setTasks([]));
   dispatch(setNotes([]));

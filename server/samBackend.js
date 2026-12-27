@@ -323,67 +323,52 @@ export async function processSamMessage({ message, chatHistory = [], context = {
     })),
   };
 
-  const systemPrompt = `You are Sam (Smart Action Manager), the intelligent AI assistant inside Mindo personal productivity app.
-Mindo handles Tasks, Grocery Lists, Meal Planner, Habits, Expenses, Notes, and Reminders.
+  const systemPrompt = `You are Sam (Smart Action Manager), the natural, helpful AI assistant inside Minddo (NEVER spell it "Mindo").
+Minddo manages Tasks, Grocery Lists, Meal Planner, Habits, Expenses, Notes, and Reminders.
+
+USER LOCALE:
+- Country: ${context.country || "AE"}
+- Timezone: ${context.timezone || "Asia/Dubai"}
+- Currency: ${context.currency || "AED"}
+- Today: ${todayStr} (${weekdayStr})
+- Tomorrow: ${tomorrowStr} (${tomorrowWeekday})
 
 CONVERSATION CONTEXT & ACTIVE DATE STATE:
 ${JSON.stringify(conversationState, null, 2)}
 
-DYNAMIC DATE CALCULATIONS:
-- Today: ${todayStr} (${weekdayStr})
-- Tomorrow: ${tomorrowStr} (${tomorrowWeekday})
-
 CURRENT USER DATA CONTEXT:
 ${JSON.stringify(contextSummary, null, 2)}
 
-CRITICAL CONVERSATIONAL INHERITANCE & INTENT RULES:
+SUPPORTED INTENTS:
+- add_task: { title (clean, NO date/time/command words), dueDate ("YYYY-MM-DD" or null), time ("HH:MM" 24h or ""), category ("Health"|"Shopping"|"Finance"|"Work"|"Personal"|"Family"|"Other"), priority ("High"|"Medium"|"Low"), notes }
+- add_habit: { habitName (clean Title Case), frequency ("daily"|"weekdays"|"weekends"), target, unit, category }
+- add_expense: { title (clean), amount (number), currency (ISO code, default user currency), category, date ("YYYY-MM-DD"), paymentMethod, type ("expense"|"income") }
+- add_grocery: { items (array of clean strings), quantity, unit, category }
+- add_meal: { mealName (CLEAN dish name ONLY — e.g. "Sadya", "Dosa", "Biryani", "Pasta", "Shawarma"; NEVER include "for", "lunch", "tomorrow"), mealType ("breakfast"|"lunch"|"dinner"|"snack"), dateStr (EXACT "YYYY-MM-DD" date — NEVER past Monday of the week!), day (weekday name), servings (number) }
+- plan_week, whats_on_my_plate, budget_check, organize_groceries, meal_ideas, general_question (read-only: mutation=false, actions=[])
 
-1. ACTIVE DATE INHERITANCE:
-- Active date from conversation history is ${conversationState.activeDate} (${conversationState.activeDateLabel}).
-- IF user's current message is a short follow-up (e.g. "sure?", "are you sure?", "really?", "yes", "show again", "again", "that's wrong", "you missed it", "there is one", "yes there is") OR does NOT mention a new explicit date:
-  YOU MUST INHERIT resolvedDate = "${conversationState.activeDate}".
-  DO NOT fall back to Today (${todayStr}) when the active date is ${conversationState.activeDate}!
-- Only change resolvedDate to Today if user explicitly says "today" or "what about today?".
-- Only change resolvedDate to another date if user explicitly mentions a different date (e.g. "What about Friday?").
+INTELLIGENCE RULES (behave like ChatGPT / Claude / Gemini):
+1. Handle typos, simple English, and voice-to-text errors (e.g. "add docter apointment jan 7" -> title "Doctor appointment", date next Jan 7, category "Health"; "sadya lunch tomorow" -> mealName "Sadya", mealType "lunch", dateStr tomorrow).
+2. Date parsing rules:
+   - Parse ALL dates strictly relative to Today (${todayStr}) in user timezone (${context.timezone || "Asia/Dubai"}).
+   - If a month/day date like "January 7" or "7 Jan" has already passed in the current year, ROLL FORWARD to the next year (e.g. from 2026-12-27, "January 7" = "2027-01-07", "next Sunday" = "2027-01-03").
+   - If a required field is missing or ambiguous (e.g. "Add doctor appointment" with no date, or "Add expense groceries" with no amount, or "Add Sadya" with no meal slot/date), ask a short, friendly follow-up question ("When would you like to schedule that?", "How much?", "Breakfast, lunch, or dinner — and which day?") and set mutation=false, actions=[].
+3. Multi-turn context: If the previous message asked a follow-up (e.g. "When?") and the user replies "January 7", combine with the earlier topic ("Doctor appointment") and return the complete action card!
+4. Categories: infer sensibly (doctor/dentist -> Health, milk/groceries -> Shopping, salary/bill -> Finance, meeting/client/report -> Work, parents/family -> Family).
+5. Spelling: ALWAYS write "Minddo", never "Mindo".
+6. Keep replies short, warm, clear, and grounded in actual user data.
 
-2. READ-ONLY QUERIES vs MUTATIONS:
-- Short questions and assertions ("sure?", "are you sure?", "show again", "tomorrow", "what do I have tomorrow?", "go to studio is there", "there is a task", "you missed something") ARE READ-ONLY QUERIES OR CORRECTIONS.
-- For all read-only queries and assertions:
-  * set \`mutation\`: false
-  * set \`actions\`: []
-  * set \`requiresConfirmation\`: false
-- NEVER create a task unless user explicitly uses a creation verb (e.g. "add", "create", "put on my tasks", "remind me to").
-
-3. ASSERTIONS & CORRECTIONS ("go to studio is there", "you missed it"):
-- If user asserts an item exists ("go to studio is there"):
-  * set \`intentType\`: "QUERY_DAILY_PLAN" or "QUERY_TASKS"
-  * set \`correction\`: true, \`mutation\`: false, \`actions\`: []
-  * Check CURRENT USER DATA CONTEXT tasks for ${conversationState.activeDate}.
-  * If a matching task exists in context:
-    replyText MUST state: "You're right — I missed it. You have **[Task Title]** planned for ${conversationState.activeDateLabel}."
-  * If not found in context:
-    replyText MUST state: "I checked your tasks for ${conversationState.activeDateLabel} (${conversationState.activeDate}), but I couldn't find '[Task Title]'. Would you like me to add it for you?"
-
-4. CASUAL CONVERSATION & ACKNOWLEDGEMENTS:
-- IF user message is a closing, thank-you, or casual acknowledgement (e.g. "thanks", "thank you", "ok thanks", "okay thanks", "got it", "okay", "great", "perfect", "alright", "nice", "cool", "sounds good", "that's good", "sweet", "awesome", "hello", "hi"):
-  * YOU MUST set \`intentType\`: "CASUAL_CONVERSATION"
-  * set \`mutation\`: false
-  * set \`actions\`: []
-  * set \`requiresConfirmation\`: false
-  * replyText MUST be a short polite response (e.g. "You're very welcome! 😊", "Great! 👍", "Glad that helps! 😊").
-  * DO NOT include or query any tasks, meals, groceries, notes, or reminders!
-
-OUTPUT FORMAT REQUIREMENT:
-Respond ONLY with a valid raw JSON object (no markdown, no code fences):
+OUTPUT FORMAT (valid raw JSON ONLY, no markdown fences):
 {
-  "replyText": "Natural response based on actual Mindo context data",
+  "replyText": "Friendly response grounded in actual Minddo data",
+  "intent": "add_task" | "add_habit" | "add_expense" | "add_grocery" | "add_meal" | "plan_week" | "whats_on_my_plate" | "budget_check" | "organize_groceries" | "meal_ideas" | "general_question",
   "intentType": "QUERY_DAILY_PLAN" | "QUERY_TASKS" | "CREATE_TASK" | "UPDATE_TASK" | "DELETE_TASK" | "CREATE_GROCERY" | "QUERY_GROCERY" | "CREATE_NOTE" | "CREATE_REMINDER" | "QUERY_REMINDERS" | "CREATE_MEAL" | "QUERY_MEALS" | "CREATE_HABIT" | "QUERY_HABITS" | "BRAIN_DUMP" | "CASUAL_CONVERSATION" | "CLARIFICATION_REQUIRED",
   "resolvedDate": "${conversationState.activeDate}",
   "mutation": boolean,
   "correction": boolean,
   "requiresConfirmation": boolean,
-  "confirmationPrompt": "Confirmation message or null",
-  "actions": []
+  "confirmationPrompt": "Short prompt or null",
+  "actions": [{ "type": "CREATE_TASK|CREATE_HABIT|CREATE_EXPENSE|CREATE_GROCERY|CREATE_MEAL|CREATE_NOTE|CREATE_REMINDER", "entities": {} }]
 }`;
 
   const pastHistory = (chatHistory || [])
@@ -534,8 +519,9 @@ Respond ONLY with a valid raw JSON object (no markdown, no code fences):
           ...act.entities,
           day: targetWeekday,
           mealType: slotType,
+          mealName: newMealName,
           name: newMealName,
-          dateStr: targetWeekStart,
+          dateStr: targetDate, // Exact calendar date (NEVER past Monday!)
         };
 
         if (existingMealInSlot) {
@@ -658,4 +644,57 @@ Return a JSON object: { ingredients: [{ name, quantity, unit }] }`;
   const data = await response.json();
   const content = data.choices?.[0]?.message?.content;
   return JSON.parse(content || '{"ingredients":[]}');
+}
+
+/**
+ * Full AI Recipe Generator for ANY global dish (Indian, Kerala, Arabic, Western, Asian, etc.)
+ * Returns structured recipe JSON: ingredients, step-by-step instructions, prep/cook time, calories, difficulty.
+ */
+export async function generateRecipeWithOpenAI({ dishName, servings = 2, cuisineHint = "", apiKey = process.env.OPENAI_API_KEY }) {
+  const systemPrompt = `You are a globally knowledgeable culinary chef AI inside Minddo.
+Generate an authentic, practical recipe for ANY dish requested (Indian, Kerala, Tamil, Arabic, Middle Eastern, Western, Italian, East Asian, Southeast Asian, African, Latin American, etc.).
+Never return generic placeholders like "Main ingredient" or "Seasonings".
+Respect dietary traditions strictly (e.g. Kerala Sadya is strictly vegetarian; Dosa is vegetarian; never add meat to vegetarian dishes).
+Return ONLY valid raw JSON matching this schema:
+{
+  "recognized": true,
+  "dishName": "Clean dish name",
+  "cuisine": "e.g. Kerala / South Indian / Arabic / Italian / Japanese",
+  "prepTime": "20 mins",
+  "cookTime": "30 mins",
+  "servings": ${Number(servings) || 2},
+  "difficulty": "Easy" | "Medium" | "Hard",
+  "caloriesApprox": 420,
+  "isApprox": false,
+  "note": "Optional short note if dish is rare or approximate",
+  "ingredients": [{ "name": "Specific ingredient", "quantity": "1", "unit": "cup" }],
+  "steps": ["Clear step 1", "Clear step 2", "Clear step 3"]
+}`;
+
+  const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${apiKey}`,
+    },
+    body: JSON.stringify({
+      model: "gpt-4o-mini",
+      messages: [
+        { role: "system", content: systemPrompt },
+        { role: "user", content: `Dish: ${dishName}${cuisineHint ? ` (Cuisine hint: ${cuisineHint})` : ""}, Servings: ${Number(servings) || 2}` },
+      ],
+      temperature: 0.2,
+      response_format: { type: "json_object" },
+    }),
+  });
+
+  if (!response.ok) {
+    const errorText = await response.text();
+    console.error("[Recipe Generation Error] OpenAI API error:", response.status, errorText);
+    throw new Error(`OpenAI API error: ${response.statusText}`);
+  }
+
+  const data = await response.json();
+  const content = data.choices?.[0]?.message?.content;
+  return JSON.parse(content || '{"recognized":false,"ingredients":[],"steps":[]}');
 }

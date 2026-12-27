@@ -21,6 +21,7 @@ import { isSupabaseConfigured, getCurrentUser } from "../supabase";
 import { formatLocalDate, parseTaskDate, isSameCalendarDate } from "../utils/dateUtils";
 import WeeklyResetDashboard from "../components/WeeklyResetDashboard";
 import { useAuth } from "../AuthContext";
+import { useLocale } from "../LocaleContext";
 import { DashboardSkeleton } from "../components/Skeleton";
 import EmptyState from "../components/EmptyState";
 import PullToRefresh from "../components/PullToRefresh";
@@ -30,6 +31,7 @@ export default function DashboardPage() {
   const dispatch = useDispatch();
   const navigate = useNavigate();
   const { user: authUser } = useAuth();
+  const { getToday, getHour, getWeekdayShort, formatDate } = useLocale();
   const tasks = useSelector((state) => state.tasks || []);
   const { habits = [], completions = [] } = useSelector((state) => state.habits || {});
 
@@ -83,16 +85,12 @@ export default function DashboardPage() {
     activeUser?.user_metadata?.full_name ||
     activeUser?.email?.split("@")[0] ||
     "User";
-  const todayLabel = new Intl.DateTimeFormat(undefined, {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  }).format(new Date());
-  const todayStr = formatLocalDate(new Date());
+  const todayStr = getToday();
+  const todayLabel = formatDate(todayStr);
 
   // Deduplicate active habits cleanly
   const activeHabitsList = (habits || []).filter((h) => h && h.archived !== true && !h.paused);
-  const todayDayShort = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][new Date().getDay()];
+  const todayDayShort = getWeekdayShort();
   const todaysHabits = activeHabitsList.filter((h) => {
     if (h.frequency === "weekdays") return todayDayShort !== "Sat" && todayDayShort !== "Sun";
     if (h.frequency === "weekends") return todayDayShort === "Sat" || todayDayShort === "Sun";
@@ -106,11 +104,11 @@ export default function DashboardPage() {
     if (!parsed.dateEnabled || !parsed.dateStr) return false;
 
     const now = new Date();
-    const currentTodayStr = formatLocalDate(now);
+    const currentTodayStr = todayStr;
 
     if (parsed.dateStr < currentTodayStr) return true;
     if (parsed.dateStr === currentTodayStr && parsed.timeEnabled && parsed.timeStr) {
-      const currentHours = String(now.getHours()).padStart(2, "0");
+      const currentHours = String(getHour(now)).padStart(2, "0");
       const currentMinutes = String(now.getMinutes()).padStart(2, "0");
       return parsed.timeStr < `${currentHours}:${currentMinutes}`;
     }
@@ -159,7 +157,7 @@ export default function DashboardPage() {
   };
 
   const getGreeting = () => {
-    const hour = new Date().getHours();
+    const hour = getHour();
     if (hour < 12) return "Good morning";
     if (hour < 18) return "Good afternoon";
     return "Good evening";

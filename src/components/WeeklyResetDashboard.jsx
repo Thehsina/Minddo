@@ -18,8 +18,8 @@ import {
   selectHighestStreak,
   selectTopHabitDetails,
   selectWeeklyGrocerySpend,
-  selectWeeklyGroceryCurrency,
 } from "../redux/weeklyResetSelectors.js";
+import { useLocale } from "../LocaleContext.jsx";
 
 /**
  * Calculates a gamified weekly persona archetype based on user activity.
@@ -85,7 +85,8 @@ export default function WeeklyResetDashboard({
   const highestStreak = useSelector(selectHighestStreak);
   const topHabit = useSelector(selectTopHabitDetails);
   const grocerySpend = useSelector(selectWeeklyGrocerySpend);
-  const currency = useSelector(selectWeeklyGroceryCurrency);
+  const { currencyMeta, formatMoney } = useLocale();
+  const currency = currencyMeta.code;
 
   // Formatted date range for the past 7 days
   const dateRangeLabel = useMemo(() => {
@@ -228,10 +229,10 @@ export default function WeeklyResetDashboard({
                 </span>
               </div>
               <div className="mt-2.5">
-                <div className="text-2xl font-black tracking-tight text-white flex items-baseline gap-0.5 leading-none">
-                  {grocerySpend.toLocaleString(undefined, {
-                    minimumFractionDigits: grocerySpend % 1 === 0 ? 0 : 2,
-                    maximumFractionDigits: 2,
+                <div className="text-xl font-black tracking-tight text-white flex items-baseline gap-0.5 leading-none truncate">
+                  {formatMoney(grocerySpend, currency, {
+                    minimumFractionDigits: grocerySpend % 1 === 0 ? 0 : currencyMeta.decimals,
+                    maximumFractionDigits: currencyMeta.decimals,
                   })}
                 </div>
                 <div className="mt-1 text-[11px] font-bold text-slate-200 truncate leading-tight">

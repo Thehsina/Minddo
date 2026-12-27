@@ -10,6 +10,7 @@ import { Edit2, Trash2, Plus, X, Check, ImageIcon, FileText, Paperclip, Notebook
 import { normalizeAttachments, readFileAsDataUrl, getAttachmentLabel } from "../utils/noteAttachments";
 import EmptyState from "./EmptyState";
 import PullToRefresh from "./PullToRefresh";
+import { useLocale } from "../LocaleContext";
 
 function normalizeNote(note) {
   const heading = note.heading ?? (typeof note.text === "string" ? "" : "");
@@ -17,14 +18,15 @@ function normalizeNote(note) {
   return { ...note, heading, description, attachments: normalizeAttachments(note.attachments || []) };
 }
 
-const formatDate = (timestamp) => {
-  if (!timestamp) return "";
-  const d = new Date(timestamp);
-  return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) + " at " + d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-};
-
 export default function Notes() {
   const dispatch = useDispatch();
+  const { formatDate: formatLocaleDate, formatTime: formatLocaleTime } = useLocale();
+  const formatDate = (timestamp) => {
+    if (!timestamp) return "";
+    const dStr = formatLocaleDate(timestamp);
+    const tStr = formatLocaleTime(timestamp);
+    return dStr && tStr ? `${dStr} at ${tStr}` : dStr;
+  };
   const notes = useSelector((state) => state.notes);
   const [heading, setHeading] = useState("");
   const [description, setDescription] = useState("");

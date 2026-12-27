@@ -19,15 +19,16 @@ import {
   CheckCircle,
 } from "lucide-react";
 import { formatLocalDate } from "../utils/dateUtils.js";
+import { useLocale } from "../LocaleContext.jsx";
 
 /**
  * Custom Dark/Light Tooltip for Recharts
  */
-function CustomChartTooltip({ active, payload }) {
+function CustomChartTooltip({ active, payload, formatMoney }) {
   if (active && payload && payload.length) {
     const data = payload[0].payload;
     return (
-      <div className="rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white/95 dark:bg-[#16171a]/95 p-3.5 shadow-2xl backdrop-blur-md text-xs text-slate-900 dark:text-white min-w-[150px]">
+      <div className="rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white/95 dark:bg-[#16171a]/95 p-3.5 shadow-2xl backdrop-blur-md text-xs text-slate-900 dark:text-white min-w-[160px]">
         <div className="font-extrabold text-slate-800 dark:text-slate-200 border-b border-slate-200 dark:border-slate-800 pb-1.5 mb-2">
           {data.name} <span className="text-[10px] font-normal text-slate-500 dark:text-slate-400">({data.range})</span>
         </div>
@@ -37,7 +38,7 @@ function CustomChartTooltip({ active, payload }) {
               <span className="h-2 w-2 rounded-full bg-[#703ceb]/50" />
               Budget:
             </span>
-            <span className="font-bold text-slate-900 dark:text-white">{data.Budget} AED</span>
+            <span className="font-bold text-slate-900 dark:text-white">{formatMoney(data.Budget)}</span>
           </div>
           <div className="flex items-center justify-between text-slate-600 dark:text-slate-300">
             <span className="flex items-center gap-1.5">
@@ -53,14 +54,14 @@ function CustomChartTooltip({ active, payload }) {
                 data.isOverBudget ? "text-[#ef4444]" : "text-slate-900 dark:text-white"
               }`}
             >
-              {data.Spend} AED
+              {formatMoney(data.Spend)}
             </span>
           </div>
         </div>
         {data.isOverBudget && (
           <div className="mt-2 pt-1.5 border-t border-slate-200 dark:border-slate-800/80 flex items-center gap-1 text-[10px] font-bold text-[#ef4444]">
             <AlertTriangle className="h-3 w-3" />
-            <span>Over budget by {(data.Spend - data.Budget).toFixed(1)} AED</span>
+            <span>Over budget by {formatMoney(data.Spend - data.Budget)}</span>
           </div>
         )}
       </div>
@@ -70,6 +71,7 @@ function CustomChartTooltip({ active, payload }) {
 }
 
 export default function DeepAnalyticsDashboard() {
+  const { formatMoney, currencyMeta } = useLocale();
   // 1. Redux Selectors for raw analytics data
   const expenses = useSelector((state) => (Array.isArray(state?.expenses) ? state.expenses : []));
   const weeklyBudget = useSelector((state) => state?.profile?.weekly_grocery_budget || 120);
@@ -245,13 +247,13 @@ export default function DeepAnalyticsDashboard() {
                   Grocery Budget vs. Actual Spend
                 </h3>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Weekly 120 AED Target compared against grocery logs
+                  Weekly {formatMoney(weeklyBudget, undefined, { minimumFractionDigits: 0, maximumFractionDigits: 0 })} Target compared against grocery logs
                 </p>
               </div>
 
               <div className="text-right">
                 <span className="text-lg sm:text-xl font-black text-slate-900 dark:text-white">
-                  {total4WeekSpend.toFixed(0)} <span className="text-xs text-slate-500 dark:text-slate-400">AED</span>
+                  {formatMoney(total4WeekSpend, undefined, { minimumFractionDigits: 0, maximumFractionDigits: 0 })}
                 </span>
                 <span className="block text-[10px] text-slate-400 dark:text-slate-500 font-semibold">
                   4-Week Total
@@ -294,12 +296,13 @@ export default function DeepAnalyticsDashboard() {
                   <YAxis
                     stroke="#64748b"
                     fontSize={11}
+                    width={52}
                     tickLine={false}
                     axisLine={false}
-                    tickFormatter={(val) => `${val}`}
+                    tickFormatter={(val) => `${currencyMeta.symbol === currencyMeta.code ? "" : currencyMeta.symbol}${val}`}
                   />
                   <Tooltip
-                    content={<CustomChartTooltip />}
+                    content={<CustomChartTooltip formatMoney={formatMoney} />}
                     cursor={{ fill: "rgba(255, 255, 255, 0.03)" }}
                   />
 
@@ -335,7 +338,7 @@ export default function DeepAnalyticsDashboard() {
           <div className="mt-4 pt-3.5 border-t border-slate-200/80 dark:border-slate-800/80 flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
             <span className="flex items-center gap-1 text-[11px] text-slate-600 dark:text-slate-400">
               <TrendingUp className="h-3.5 w-3.5 text-[#703ceb]" />
-              Target set at {weeklyBudget} AED / week
+              Target set at {formatMoney(weeklyBudget, undefined, { minimumFractionDigits: 0, maximumFractionDigits: 0 })} / week
             </span>
             <span className="text-[10px] font-bold text-[#703ceb] bg-[#703ceb]/10 px-2 py-0.5 rounded-lg border border-[#703ceb]/20">
               Expenses Slice

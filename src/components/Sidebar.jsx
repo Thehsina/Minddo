@@ -18,6 +18,7 @@ import { supabase, isSupabaseConfigured, getCurrentUser } from "../supabase";
 import BrandWordmark from "./BrandWordmark";
 import { getAvatarUrl } from "../utils/avatars";
 import { useAuth } from "../AuthContext";
+import { useLocale } from "../LocaleContext";
 import { resetReduxStoreForExit } from "../demo/demoSession";
 
 const navLinks = [
@@ -36,6 +37,7 @@ export default function Sidebar() {
   const navigate = useNavigate();
   const dispatch = useDispatch();
   const { user: authUser, isDemo, signOut } = useAuth();
+  const { resetDemoLocale } = useLocale();
   const profile = useSelector((state) => state.profile || {});
   const [user, setUser] = useState(null);
 
@@ -75,6 +77,7 @@ export default function Sidebar() {
 
   const handleExitDemo = async () => {
     await signOut();
+    resetDemoLocale();
     resetReduxStoreForExit(dispatch);
     navigate("/login", { replace: true });
   };
