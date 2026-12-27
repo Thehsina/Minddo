@@ -21,6 +21,10 @@ import {
   X,
 } from "lucide-react";
 import { formatLocalDate, getWeekDates, formatWeekRangeString } from "../utils/dateUtils";
+import SwipeableRow from "../components/SwipeableRow";
+import EmptyState from "../components/EmptyState";
+import PullToRefresh from "../components/PullToRefresh";
+import { triggerHaptic } from "../utils/haptics";
 
 const SUGGESTIONS = [
   { name: "Drink water", icon: "💧" },
@@ -93,20 +97,60 @@ export default function HabitsPage() {
   const todayStr = useMemo(() => formatLocalDate(new Date()), []);
   const weekDates = useMemo(() => getWeekDates(weekOffset), [weekOffset]);
   const weekRangeLabel = useMemo(() => formatWeekRangeString(weekDates, weekOffset), [weekDates, weekOffset]);
+  const [popKey, setPopKey] = useState(null);
 
   useEffect(() => {
     dispatch(fetchHabitsFirestore());
   }, [dispatch]);
 
-  const activeHabits = useMemo(() => habits.filter((h) => !h.paused), [habits]);
-  const pausedHabits = useMemo(() => habits.filter((h) => h.paused), [habits]);
+  useEffect(() => {
+    const onQuickAdd = () => openCreateModal();
+    window.addEventListener("minddo:quick-add-habit", onQuickAdd);
+    return () => window.removeEventListener("minddo:quick-add-habit", onQuickAdd);
+  }, []);
 
-  // Calculate overall weekly completion count
+  // Ensure habits are strictly unique by id & normalized name
+  const uniqueHabits = useMemo(() => {
+    const seenIds = new Set();
+    const seenNames = new Set();
+    const out = [];
+    for (const h of habits) {
+      if (!h) continue;
+      const nameKey = (h.name || "").trim().toLowerCase();
+      if (seenIds.has(h.id) || (nameKey && seenNames.has(nameKey))) continue;
+      seenIds.add(h.id);
+      if (nameKey) seenNames.add(nameKey);
+      out.push(h);
+    }
+    return out;
+  }, [habits]);
+
+  const activeHabits = useMemo(() => uniqueHabits.filter((h) => !h.paused), [uniqueHabits]);
+  const pausedHabits = useMemo(() => uniqueHabits.filter((h) => h.paused), [uniqueHabits]);
+
+  // Calculate both Today's progress and Weekly completion accurately from unique active habits
   const weeklyProgress = useMemo(() => {
     let totalCells = 0;
     let completedCells = 0;
+    let todayTotal = 0;
+    let todayCompleted = 0;
+    const todayDayName = getDayOfWeekName(new Date());
 
     activeHabits.forEach((habit) => {
+      // Today count
+      let scheduledToday = true;
+      if (habit.frequency === "weekdays") scheduledToday = todayDayName !== "Sat" && todayDayName !== "Sun";
+      else if (habit.frequency === "weekends") scheduledToday = todayDayName === "Sat" || todayDayName === "Sun";
+      else if (habit.frequency === "custom") scheduledToday = (habit.customDays || []).includes(todayDayName);
+      if (scheduledToday) {
+        todayTotal++;
+        const doneToday = completions.some(
+          (c) => c.habitId === habit.id && c.date === todayStr && c.completed
+        );
+        if (doneToday) todayCompleted++;
+      }
+
+      // Weekly count
       weekDates.forEach((d) => {
         const dateStr = formatLocalDate(d);
         const dayName = getDayOfWeekName(d);
@@ -126,8 +170,8 @@ export default function HabitsPage() {
       });
     });
 
-    return { totalCells, completedCells };
-  }, [activeHabits, weekDates, completions]);
+    return { totalCells, completedCells, todayTotal, todayCompleted };
+  }, [activeHabits, weekDates, completions, todayStr]);
 
   const openCreateModal = () => {
     setEditingHabit(null);
@@ -189,6 +233,14 @@ export default function HabitsPage() {
   };
 
   const toggleHabitDay = (habitId, dateStr) => {
+    const alreadyDone = completions.some(
+      (c) => c.habitId === habitId && c.date === dateStr && c.completed
+    );
+    if (!alreadyDone) {
+      triggerHaptic([12, 20, 12]);
+      setPopKey(`${habitId}-${dateStr}`);
+      setTimeout(() => setPopKey(null), 320);
+    }
     dispatch(toggleHabitCompletionFirestore(habitId, dateStr));
   };
 
@@ -260,27 +312,19 @@ export default function HabitsPage() {
       </div>
 
       {/* 2. MAIN BENTO CONTAINER */}
-      <div className="bento-card !p-2 sm:!p-3 rounded-2xl flex-1 min-h-0 flex flex-col overflow-hidden border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-[#121214] shadow-2xs">
+      <PullToRefresh
+        onRefresh={() => dispatch(fetchHabitsFirestore())}
+        className="bento-card !p-2.5 sm:!p-3 rounded-2xl flex-1 min-h-0 flex flex-col lg:overflow-hidden overflow-y-auto border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-[#14141a] shadow-2xs"
+      >
         {activeHabits.length === 0 && pausedHabits.length === 0 ? (
-          <div className="flex-1 flex flex-col items-center justify-center p-6 text-center">
-            <div className="w-10 h-10 rounded-2xl bg-indigo-50 dark:bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 flex items-center justify-center mb-2.5">
-              <Flame className="w-5 h-5" />
-            </div>
-            <h2 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white mb-1">
-              Your routines start here.
-            </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400 max-w-sm mb-3">
-              Add a habit to begin tracking your weekly consistency.
-            </p>
-            <button
-              type="button"
-              onClick={openCreateModal}
-              className="inline-flex items-center gap-1 rounded-xl bg-indigo-600 px-3.5 py-1.5 text-xs font-bold text-white shadow-2xs hover:bg-indigo-500 transition cursor-pointer"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>Add Habit</span>
-            </button>
-          </div>
+          <EmptyState
+            icon={Flame}
+            title="Your routines start here"
+            description="Add a simple daily habit to start building streaks and tracking your weekly consistency."
+            actionLabel="Add Habit"
+            onAction={openCreateModal}
+            className="my-auto"
+          />
         ) : (
           <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
             {/* DESKTOP MATRIX TABLE (LG and up) */}
@@ -428,16 +472,26 @@ export default function HabitsPage() {
               </table>
             </div>
 
-            {/* MOBILE HABIT CARDS VIEW (Fits 100% mobile screen width, NO horizontal table scrolling) */}
+            {/* MOBILE HABIT CARDS VIEW (Fits 100% mobile screen width, swipe right = toggle today, left = edit/delete) */}
             <div className="block lg:hidden flex-1 min-h-0 overflow-y-auto space-y-2 pt-1 no-scrollbar">
               {activeHabits.map((habit) => {
                 const streak = calculateStreak(habit, completions);
+                const doneToday = completions.some(
+                  (c) => c.habitId === habit.id && c.date === todayStr && c.completed
+                );
 
                 return (
-                  <div
+                  <SwipeableRow
                     key={habit.id}
-                    className="rounded-xl border border-slate-200/80 bg-slate-50/60 p-2.5 dark:border-slate-800/80 dark:bg-[#16171a] shadow-2xs"
+                    isCompleted={doneToday}
+                    completeLabel="Today ✓"
+                    onComplete={() => toggleHabitDay(habit.id, todayStr)}
+                    onEdit={() => openEditModal(habit)}
+                    onDelete={() => dispatch(deleteHabitFirestore(habit.id))}
                   >
+                    <div
+                      className="rounded-xl border border-slate-200/80 bg-slate-50/80 p-2.5 dark:border-slate-800/80 dark:bg-[#191922] shadow-2xs"
+                    >
                     {/* Habit Title Row */}
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-1.5 min-w-0">
@@ -497,34 +551,48 @@ export default function HabitsPage() {
                             key={dateStr}
                             type="button"
                             onClick={() => toggleHabitDay(habit.id, dateStr)}
-                            className={`flex flex-col items-center justify-center py-1 rounded-lg text-center transition cursor-pointer ${
+                            aria-label={`${habit.name} on ${WEEK_DAYS_SHORT[i]} ${d.getDate()}${isDone ? " completed" : ""}`}
+                            className={`flex min-h-[44px] flex-col items-center justify-center py-1 rounded-lg text-center transition cursor-pointer ${
                               isDone
-                                ? "bg-emerald-500 text-white shadow-2xs font-bold"
+                                ? "bg-emerald-600 text-white shadow-2xs font-bold"
                                 : isToday
-                                ? "border border-indigo-400 dark:border-indigo-500/40 bg-indigo-50/50 dark:bg-indigo-500/10 text-indigo-600 dark:text-indigo-400"
-                                : "bg-white dark:bg-[#1a1a1e] border border-slate-200/60 dark:border-slate-800 text-slate-500 dark:text-slate-400 hover:border-slate-300"
-                            }`}
+                                ? "border-2 border-[#703ceb] bg-[#703ceb]/10 text-[#703ceb] dark:text-[#c5aefa] font-bold"
+                                : "bg-white dark:bg-[#1f1f2a] border border-slate-200/80 dark:border-slate-700 text-slate-600 dark:text-slate-300"
+                            } ${popKey === `${habit.id}-${dateStr}` ? "animate-check-pop" : ""}`}
                           >
                             <span className="text-[10px] leading-none font-bold">
                               {WEEK_DAYS_SHORT[i][0]}
                             </span>
-                            <span className="text-[9px] mt-0.5 leading-none">
+                            <span className="text-[10px] mt-0.5 leading-none">
                               {isDone ? "✓" : d.getDate()}
                             </span>
                           </button>
                         );
                       })}
                     </div>
-                  </div>
+                    </div>
+                  </SwipeableRow>
                 );
               })}
             </div>
 
             {/* Matrix Footer Progress Summary */}
-            <div className="pt-2 border-t border-slate-100 dark:border-slate-800/80 flex items-center justify-between shrink-0 text-xs font-medium text-slate-500 dark:text-slate-400">
-              <span className="text-[11px]">Weekly Completion</span>
-              <span className="font-bold text-slate-800 dark:text-slate-200 text-xs">
-                {weeklyProgress.completedCells} / {weeklyProgress.totalCells} ({weeklyProgress.totalCells ? Math.round((weeklyProgress.completedCells / weeklyProgress.totalCells) * 100) : 0}%)
+            <div className="pt-2.5 border-t border-slate-100 dark:border-slate-800/80 flex flex-wrap items-center justify-between gap-2 shrink-0 text-xs font-medium text-slate-600 dark:text-slate-300">
+              <span>
+                Today:{" "}
+                <strong className="text-[#703ceb] dark:text-[#c5aefa]">
+                  {weeklyProgress.todayCompleted} / {weeklyProgress.todayTotal}
+                </strong>
+              </span>
+              <span>
+                This week ({activeHabits.length} active):{" "}
+                <strong className="text-slate-900 dark:text-white">
+                  {weeklyProgress.completedCells} / {weeklyProgress.totalCells} (
+                  {weeklyProgress.totalCells
+                    ? Math.round((weeklyProgress.completedCells / weeklyProgress.totalCells) * 100)
+                    : 0}
+                  %)
+                </strong>
               </span>
             </div>
 
@@ -556,7 +624,7 @@ export default function HabitsPage() {
             )}
           </div>
         )}
-      </div>
+      </PullToRefresh>
 
       {/* ULTRA-SIMPLE ADD HABIT FLOW MODAL */}
       {showAddModal && (

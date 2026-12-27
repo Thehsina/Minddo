@@ -288,6 +288,7 @@ export default function UniversalCommandCenter({ compact = false, onSaveSuccess 
 
     let savedCount = 0;
     const summaryParts = [];
+    const failedParts = [];
 
     try {
       for (const item of parsedResults) {
@@ -295,37 +296,48 @@ export default function UniversalCommandCenter({ compact = false, onSaveSuccess 
 
         const { actionType, entities } = item;
 
+        try {
         switch (actionType) {
           case "DELETE_TASK": {
-            if (entities.targetId) {
-              await dispatch(deleteTaskFirestore(entities.targetId));
-            } else if (entities.title) {
-              const match = tasks.find((t) => (t.title || "").toLowerCase().includes(entities.title.toLowerCase()));
-              if (match) await dispatch(deleteTaskFirestore(match.id));
+            const match = entities.targetId
+              ? tasks.find((t) => t.id === entities.targetId)
+              : entities.title
+              ? tasks.find((t) => (t.title || "").toLowerCase().includes(entities.title.toLowerCase()))
+              : null;
+            if (!match) {
+              failedParts.push(`Task "${entities.title || "item"}" not found`);
+              break;
             }
-            summaryParts.push(`Deleted Task (${entities.title || "item"})`);
+            await dispatch(deleteTaskFirestore(match.id));
+            summaryParts.push(`Deleted Task "${match.title}"`);
             savedCount++;
             break;
           }
 
           case "COMPLETE_TASK": {
             const match = tasks.find((t) => (t.title || "").toLowerCase().includes((entities.title || "").toLowerCase()));
-            if (match) {
-              await dispatch(toggleTaskFirestore(match));
-              summaryParts.push(`Completed Task "${match.title}"`);
-              savedCount++;
+            if (!match) {
+              failedParts.push(`Task "${entities.title || "item"}" not found`);
+              break;
             }
+            await dispatch(toggleTaskFirestore(match));
+            summaryParts.push(`Completed Task "${match.title}"`);
+            savedCount++;
             break;
           }
 
           case "DELETE_GROCERY": {
-            if (entities.targetId) {
-              await dispatch(deleteItemFirestore(entities.targetId));
-            } else if (entities.name) {
-              const match = grocery.find((g) => (g.name || "").toLowerCase().includes(entities.name.toLowerCase()));
-              if (match) await dispatch(deleteItemFirestore(match.id));
+            const match = entities.targetId
+              ? grocery.find((g) => g.id === entities.targetId)
+              : entities.name
+              ? grocery.find((g) => (g.name || "").toLowerCase().includes(entities.name.toLowerCase()))
+              : null;
+            if (!match) {
+              failedParts.push(`Grocery "${entities.name || "item"}" not found`);
+              break;
             }
-            summaryParts.push(`Removed Grocery (${entities.name || "item"})`);
+            await dispatch(deleteItemFirestore(match.id));
+            summaryParts.push(`Removed Grocery "${match.name}"`);
             savedCount++;
             break;
           }
@@ -478,16 +490,39 @@ export default function UniversalCommandCenter({ compact = false, onSaveSuccess 
                 completed: false,
               })
             );
-            summaryParts.push(`Task (${entities.title})`);
+            summaryParts.push(`Task (${entities.title || "Task"})`);
             savedCount++;
             break;
           }
         }
+        } catch (itemErr) {
+          console.error(`Sam action ${actionType} failed:`, itemErr);
+          failedParts.push(itemErr?.message || `Failed to run ${actionType}`);
+        }
       }
 
-      const successText = summaryParts.length ? `Saved to Mindo: ${summaryParts.join(", ")}.` : "Completed action.";
+      if (savedCount === 0) {
+        const errorText = failedParts.length
+          ? `Could not complete action: ${failedParts.join("; ")}.`
+          : "No changes were saved because no matching items were found.";
+        setStatusMessage({ type: "error", text: errorText });
+        const errMsg = {
+          id: `a-${Date.now()}`,
+          role: "assistant",
+          text: errorText,
+          time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+        };
+        setChatHistory((prev) => [...prev, errMsg]);
+        setParsedResults([]);
+        setConfirmationPromptText(null);
+        return;
+      }
+
+      const successText = failedParts.length
+        ? `Saved: ${summaryParts.join(", ")}. Some failed: ${failedParts.join("; ")}.`
+        : `Saved to Minddo: ${summaryParts.join(", ")}.`;
       setStatusMessage({
-        type: "success",
+        type: failedParts.length ? "error" : "success",
         text: successText,
       });
 
@@ -584,12 +619,12 @@ export default function UniversalCommandCenter({ compact = false, onSaveSuccess 
         <div className="flex items-center gap-2 sm:gap-3 min-w-0">
           <button
             type="button"
-            onClick={() => navigate(-1)}
-            className="lg:hidden flex h-8 w-8 items-center justify-center rounded-xl text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800/80 shrink-0 cursor-pointer"
+            onClick={() => (window.history.length > 1 ? navigate(-1) : navigate("/dashboard"))}
+            className="lg:hidden flex h-10 w-10 items-center justify-center rounded-xl text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800/80 shrink-0 cursor-pointer"
             aria-label="Back"
             title="Back"
           >
-            <ArrowLeft className="h-4.5 w-4.5" />
+            <ArrowLeft className="h-5 w-5" />
           </button>
           <div className="flex h-8 w-8 sm:h-9 sm:w-9 items-center justify-center rounded-full overflow-hidden bg-[#703ceb] shadow-sm shrink-0">
             <img src={samAvatar} alt="Sam" className="h-full w-full object-cover" />
@@ -858,6 +893,31 @@ export default function UniversalCommandCenter({ compact = false, onSaveSuccess 
               </button>
             </div>
           )}
+
+          {/* Prompt Chips (above composer, horizontally scrollable, never covers input) */}
+          <div
+            className="mb-2 flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5"
+            aria-label="Quick prompts"
+          >
+            {[
+              "Add a task",
+              "Plan my week",
+              "What's on my plate?",
+              "Organize my groceries",
+              "Meal ideas",
+              "Budget check",
+            ].map((prompt) => (
+              <button
+                key={prompt}
+                type="button"
+                disabled={isProcessing}
+                onClick={() => handleParseText(prompt)}
+                className="shrink-0 min-h-[36px] rounded-full border border-[#703ceb]/30 bg-[#703ceb]/8 px-3 py-1 text-xs font-semibold text-[#703ceb] hover:bg-[#703ceb]/15 dark:border-[#8c56f2]/40 dark:bg-[#703ceb]/15 dark:text-[#d0bdfb] dark:hover:bg-[#703ceb]/25 transition cursor-pointer disabled:opacity-50 whitespace-nowrap"
+              >
+                {prompt}
+              </button>
+            ))}
+          </div>
 
           {/* Composer Box */}
           <form onSubmit={handleFormSubmit} className="relative flex items-end gap-2">

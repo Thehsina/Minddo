@@ -54,5 +54,18 @@ export default defineConfig(({ mode }) => {
       tailwindcss(),
       samDevServerPlugin(env),
     ],
+    build: {
+      rollupOptions: {
+        output: {
+          manualChunks: {
+            'vendor-react': ['react', 'react-dom', 'react-router-dom', '@reduxjs/toolkit', 'react-redux'],
+            'vendor-supabase': ['@supabase/supabase-js'],
+            'vendor-calendar': ['react-big-calendar', 'date-fns'],
+            'vendor-charts': ['recharts'],
+            'vendor-icons': ['lucide-react'],
+          },
+        },
+      },
+    },
   };
 });

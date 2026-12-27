@@ -27,6 +27,8 @@ import {
   ArrowDownRight,
   BarChart2,
 } from "lucide-react";
+import EmptyState from "../components/EmptyState";
+import PullToRefresh from "../components/PullToRefresh";
 
 // Simple SVG Weekly Trend Bar Chart Component
 function SimpleMoneyTrendChart({ monthTransactions, currentYear, currentMonth }) {
@@ -154,6 +156,12 @@ export default function ExpensesPage() {
   useEffect(() => {
     dispatch(fetchExpensesFirestore());
   }, [dispatch]);
+
+  useEffect(() => {
+    const onQuickAdd = () => openAddModal("expense");
+    window.addEventListener("minddo:quick-add-expense", onQuickAdd);
+    return () => window.removeEventListener("minddo:quick-add-expense", onQuickAdd);
+  });
 
   // Month navigation
   const handlePrevMonth = () => {
@@ -695,8 +703,8 @@ export default function ExpensesPage() {
             </div>
           </div>
 
-          {/* Search Bar & Category Chips */}
-          <div className="pt-2 pb-1.5 space-y-1.5 shrink-0">
+          {/* Sticky Search Bar & Category Chips */}
+          <div className="sticky-filter-bar pt-2 pb-1.5 space-y-1.5 shrink-0 bg-white/95 dark:bg-[#14141a]/95">
             <div className="relative w-full">
               <input
                 type="text"
@@ -749,24 +757,18 @@ export default function ExpensesPage() {
           {/* Grouped Transaction List */}
           <div className="overflow-y-auto flex-1 min-h-0 space-y-3 pt-1 pr-0.5 no-scrollbar">
             {groupedTransactions.length === 0 ? (
-              <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-slate-200 p-6 text-center dark:border-slate-800 bg-slate-50/40 dark:bg-[#1a1a1e]/40 my-auto">
-                <div className="flex h-8 w-8 items-center justify-center rounded-full bg-slate-100 text-slate-400 dark:bg-slate-800 mb-1.5">
-                  <Wallet className="h-4 w-4" />
-                </div>
-                <h3 className="text-xs font-bold text-slate-900 dark:text-white">No transactions found</h3>
-                <p className="mt-0.5 max-w-xs text-[10px] text-slate-500 dark:text-slate-400">
-                  {searchQuery || selectedCategory !== "All" || typeFilter !== "All"
-                    ? "No records match the active search or filters."
-                    : "Add your first income or expense for this month."}
-                </p>
-                <button
-                  onClick={() => openAddModal("expense")}
-                  className="mt-2.5 inline-flex items-center gap-1 rounded-xl bg-indigo-600 px-3 py-1 text-xs font-bold text-white hover:bg-indigo-500 transition cursor-pointer"
-                >
-                  <Plus className="h-3 w-3" />
-                  Add Transaction
-                </button>
-              </div>
+              <EmptyState
+                icon={Wallet}
+                title="No transactions found"
+                description={
+                  searchQuery || selectedCategory !== "All" || typeFilter !== "All"
+                    ? "No records match your active search or filters."
+                    : "Add your first income or expense for this month."
+                }
+                actionLabel="Add Transaction"
+                onAction={() => openAddModal("expense")}
+                className="my-2"
+              />
             ) : (
               groupedTransactions.map((group) => {
                 const dateLabel = getDateHeaderLabel(group.dateStr);
@@ -894,8 +896,8 @@ export default function ExpensesPage() {
 
       {/* 5. ADD / EDIT TRANSACTION MODAL */}
       {showFormModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 animate-fade-in">
-          <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 shadow-2xl dark:border-slate-800 dark:bg-[#121214] max-h-[90vh] overflow-y-auto">
+        <div className="fixed inset-0 z-[9995] flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-xs p-0 sm:p-4 animate-fade-in">
+          <div className="w-full max-w-md rounded-t-3xl sm:rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 pb-[calc(1rem+env(safe-area-inset-bottom))] shadow-2xl dark:border-slate-800 dark:bg-[#14141a] max-h-[90dvh] overflow-y-auto">
             <div className="flex items-center justify-between border-b border-slate-100 pb-2.5 dark:border-slate-800 mb-3">
               <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
                 <Wallet className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
@@ -1095,8 +1097,8 @@ export default function ExpensesPage() {
                 </div>
               )}
 
-              {/* Form Buttons */}
-              <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+              {/* Form Buttons (sticky so Save stays visible above mobile keyboard) */}
+              <div className="sticky bottom-0 bg-white dark:bg-[#14141a] flex items-center justify-end gap-2 pt-3 pb-1 border-t border-slate-100 dark:border-slate-800">
                 <button
                   type="button"
                   onClick={() => setShowFormModal(false)}

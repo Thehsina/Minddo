@@ -8,6 +8,8 @@ import {
 } from "../redux/notesSlice";
 import { Edit2, Trash2, Plus, X, Check, ImageIcon, FileText, Paperclip, Notebook, Search } from "lucide-react";
 import { normalizeAttachments, readFileAsDataUrl, getAttachmentLabel } from "../utils/noteAttachments";
+import EmptyState from "./EmptyState";
+import PullToRefresh from "./PullToRefresh";
 
 function normalizeNote(note) {
   const heading = note.heading ?? (typeof note.text === "string" ? "" : "");
@@ -35,6 +37,18 @@ export default function Notes() {
   const [search, setSearch] = useState("");
   const fileInputRef = useRef(null);
   const editFileInputRef = useRef(null);
+  const titleInputRef = useRef(null);
+
+  useEffect(() => {
+    const onQuickAdd = () => {
+      if (titleInputRef.current) {
+        titleInputRef.current.scrollIntoView({ behavior: "smooth", block: "center" });
+        titleInputRef.current.focus();
+      }
+    };
+    window.addEventListener("minddo:quick-add-note", onQuickAdd);
+    return () => window.removeEventListener("minddo:quick-add-note", onQuickAdd);
+  }, []);
 
   const filteredNotes = (notes || []).filter((note) => {
     if (!search.trim()) return true;
@@ -159,12 +173,13 @@ export default function Notes() {
       {/* Create Note Input Box */}
       <div className="flex flex-col gap-2.5 sm:gap-3 shrink-0 bg-slate-50 dark:bg-[#1a1a1e] p-3 sm:p-4 rounded-2xl border border-slate-200 dark:border-slate-800/60 transition-colors focus-within:border-indigo-400 dark:focus-within:border-indigo-500/50 shadow-xs">
         <input
+          ref={titleInputRef}
           type="text"
           placeholder="Note title..."
           value={heading}
           onChange={(e) => setHeading(e.target.value)}
           onKeyDown={(e) => handleKeyDown(e, "heading")}
-          className="w-full bg-transparent border-none text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-0 font-bold text-sm sm:text-base"
+          className="w-full bg-transparent border-none text-slate-900 dark:text-white placeholder:text-slate-500 focus:outline-none focus:ring-0 font-bold text-sm sm:text-base"
         />
         <textarea
           placeholder="Take a note... (Ctrl+Enter to save)"
@@ -220,8 +235,8 @@ export default function Notes() {
         </div>
       </div>
 
-      {/* Subheader: Notes Counter & Search Bar */}
-      <div className="flex items-center justify-between gap-2 shrink-0 pt-0.5">
+      {/* Subheader: Sticky Notes Counter & Search Bar */}
+      <div className="sticky-filter-bar flex items-center justify-between gap-2 shrink-0 py-1 bg-white/95 dark:bg-[#14141a]/95">
         <div className="flex items-center gap-1.5 text-xs font-bold text-slate-900 dark:text-white">
           <span>Notes List</span>
           <span className="rounded-full bg-indigo-100 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300 px-2 py-0.5 text-[10px] font-bold">
@@ -250,17 +265,19 @@ export default function Notes() {
       </div>
 
       {/* Notes Cards Grid - Designed like Grocery Cards, fully scrollable */}
-      <div className="flex-1 min-h-0 overflow-y-auto pr-1 sm:pr-1.5 custom-scrollbar pb-24 sm:pb-12">
+      <PullToRefresh
+        onRefresh={() => dispatch(fetchNotesFirestore())}
+        className="flex-1 min-h-0 overflow-y-auto pr-1 sm:pr-1.5 custom-scrollbar pb-24 sm:pb-12"
+      >
         {filteredNotes.length === 0 ? (
-          <div className="flex h-full min-h-[160px] sm:min-h-[200px] flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-slate-200 dark:border-slate-800 bg-slate-50/50 p-6 sm:p-8 text-center text-sm text-slate-500 dark:text-slate-400">
-            <Notebook className="w-8 h-8 text-slate-300 dark:text-slate-700" />
-            <p className="text-sm font-bold text-slate-800 dark:text-white">
-              {search ? "No matching notes found" : "No notes yet"}
-            </p>
-            <p className="text-xs text-slate-500">
-              {search ? "Try searching for a different keyword." : "Create your first note above."}
-            </p>
-          </div>
+          <EmptyState
+            icon={Notebook}
+            title={search ? "No matching notes found" : "No notes yet"}
+            description={search ? "Try searching for a different keyword." : "Capture your thoughts, checklists, and ideas above."}
+            actionLabel={search ? "Clear search" : "Create note"}
+            onAction={() => (search ? setSearch("") : titleInputRef.current?.focus())}
+            className="my-4"
+          />
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-3.5">
             {filteredNotes.map((note) => {
@@ -412,7 +429,7 @@ export default function Notes() {
             })}
           </div>
         )}
-      </div>
+      </PullToRefresh>
 
       {/* Note View Modal when clicked */}
       {selectedNote && (

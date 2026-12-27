@@ -1,60 +1,97 @@
 import { useSelector, useDispatch } from "react-redux";
-import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { useEffect, useState, useCallback } from "react";
+import { Link, useNavigate } from "react-router-dom";
 import { fetchTasksFirestore, toggleTaskFirestore } from "../redux/tasksSlice";
 import { fetchGroceryFirestore } from "../redux/grocerySlice";
 import { fetchHabitsFirestore, toggleHabitCompletionFirestore } from "../redux/habitsSlice";
 import { fetchMealsFirestore } from "../redux/mealsSlice";
-import { CheckCircle2, Circle, AlertCircle, ListTodo, ArrowRight, Flame, Sparkles } from "lucide-react";
+import {
+  CheckCircle2,
+  Circle,
+  AlertCircle,
+  ListTodo,
+  ArrowRight,
+  Flame,
+  Sparkles,
+  Clock,
+  Plus,
+  CalendarCheck2,
+} from "lucide-react";
 import { isSupabaseConfigured, getCurrentUser } from "../supabase";
 import { formatLocalDate, parseTaskDate, isSameCalendarDate } from "../utils/dateUtils";
 import WeeklyResetDashboard from "../components/WeeklyResetDashboard";
 import { useAuth } from "../AuthContext";
+import { DashboardSkeleton } from "../components/Skeleton";
+import EmptyState from "../components/EmptyState";
+import PullToRefresh from "../components/PullToRefresh";
+import { triggerHaptic } from "../utils/haptics";
 
 export default function DashboardPage() {
   const dispatch = useDispatch();
+  const navigate = useNavigate();
   const { user: authUser } = useAuth();
   const tasks = useSelector((state) => state.tasks || []);
   const { habits = [], completions = [] } = useSelector((state) => state.habits || {});
 
   const [user, setUser] = useState(null);
   const [showWeeklyReset, setShowWeeklyReset] = useState(false);
+  const [isInitialLoading, setIsInitialLoading] = useState(tasks.length === 0 && habits.length === 0);
+  const [popId, setPopId] = useState(null);
+
+  const loadAllData = useCallback(async () => {
+    await Promise.allSettled([
+      dispatch(fetchTasksFirestore()),
+      dispatch(fetchGroceryFirestore()),
+      dispatch(fetchHabitsFirestore()),
+      dispatch(fetchMealsFirestore()),
+    ]);
+  }, [dispatch]);
 
   useEffect(() => {
     let active = true;
 
-    const loadUser = async () => {
-      if (!isSupabaseConfigured) {
-        const local = localStorage.getItem("tm.local_user");
-        if (active) setUser(local ? JSON.parse(local) : { id: "local-user", email: "local@example.com", user_metadata: { display_name: "Local User" } });
-        return;
+    const init = async () => {
+      try {
+        if (!isSupabaseConfigured) {
+          const local = localStorage.getItem("tm.local_user");
+          if (active) {
+            setUser(
+              local
+                ? JSON.parse(local)
+                : { id: "local-user", email: "local@example.com", user_metadata: { display_name: "Local User" } }
+            );
+          }
+        } else {
+          const currentUser = await getCurrentUser();
+          if (active) setUser(currentUser);
+        }
+        await loadAllData();
+      } finally {
+        if (active) setIsInitialLoading(false);
       }
-
-      const currentUser = await getCurrentUser();
-      if (active) setUser(currentUser);
     };
 
-    loadUser();
-    dispatch(fetchTasksFirestore());
-    dispatch(fetchGroceryFirestore());
-    dispatch(fetchHabitsFirestore());
-    dispatch(fetchMealsFirestore());
-
+    init();
     return () => {
       active = false;
     };
-  }, [dispatch]);
+  }, [loadAllData]);
 
   const activeUser = authUser || user;
-  const displayName = activeUser?.user_metadata?.display_name || activeUser?.user_metadata?.full_name || activeUser?.email?.split('@')[0] || "User";
-  const todayLabel = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", year: "numeric" }).format(new Date());
+  const displayName =
+    activeUser?.user_metadata?.display_name ||
+    activeUser?.user_metadata?.full_name ||
+    activeUser?.email?.split("@")[0] ||
+    "User";
+  const todayLabel = new Intl.DateTimeFormat(undefined, {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  }).format(new Date());
   const todayStr = formatLocalDate(new Date());
 
-  const activeHabitsList = (habits || []).filter((h) => h.archived !== true);
-
-  const total = tasks.length;
-  const completed = tasks.filter((t) => t.completed).length;
-  const active = tasks.filter((t) => !t.completed).length;
+  // Deduplicate active habits cleanly
+  const activeHabitsList = (habits || []).filter((h) => h && h.archived !== true && !h.paused);
 
   const isTaskOverdue = (task) => {
     if (!task || task.completed || !task.dueDate) return false;
@@ -64,32 +101,51 @@ export default function DashboardPage() {
     const now = new Date();
     const currentTodayStr = formatLocalDate(now);
 
-    if (parsed.dateStr < currentTodayStr) {
-      return true;
-    }
+    if (parsed.dateStr < currentTodayStr) return true;
     if (parsed.dateStr === currentTodayStr && parsed.timeEnabled && parsed.timeStr) {
       const currentHours = String(now.getHours()).padStart(2, "0");
       const currentMinutes = String(now.getMinutes()).padStart(2, "0");
-      const currentTimeStr = `${currentHours}:${currentMinutes}`;
-      return parsed.timeStr < currentTimeStr;
+      return parsed.timeStr < `${currentHours}:${currentMinutes}`;
     }
     return false;
   };
 
+  // Real accurate counts
+  const total = tasks.length;
+  const completed = tasks.filter((t) => t.completed).length;
+  const active = tasks.filter((t) => !t.completed).length;
+
   const highPriorityActive = tasks
-    .filter((t) => !t.completed)
-    .filter((t) => (t.priority || "").toLowerCase() === "high")
-    .sort((a, b) => new Date(a.remindAt || 0) - new Date(b.remindAt || 0));
+    .filter((t) => !t.completed && (t.priority || "").toLowerCase() === "high")
+    .sort((a, b) => new Date(a.dueDate || 0) - new Date(b.dueDate || 0));
 
   const highPriority = highPriorityActive.length;
-  const overdue = tasks.filter(isTaskOverdue).length;
+  const overdueTasks = tasks.filter(isTaskOverdue);
+  const overdue = overdueTasks.length;
 
-  const todayTasks = tasks
-    .filter((t) => !t.completed)
-    .filter((t) => {
-      if (!t.dueDate) return false;
-      return isSameCalendarDate(t.dueDate, todayStr);
-    });
+  // Today's Tasks includes tasks due today + overdue active tasks so users never miss urgent items
+  const dueTodayTasks = tasks.filter(
+    (t) => !t.completed && t.dueDate && isSameCalendarDate(t.dueDate, todayStr) && !isTaskOverdue(t)
+  );
+  const todayTasks = [...overdueTasks, ...dueTodayTasks];
+
+  const handleToggleTask = (task) => {
+    if (!task.completed) {
+      triggerHaptic([12, 20, 12]);
+      setPopId(task.id);
+      setTimeout(() => setPopId(null), 320);
+    }
+    dispatch(toggleTaskFirestore(task));
+  };
+
+  const handleToggleHabit = (habitId, isDone) => {
+    if (!isDone) {
+      triggerHaptic([12, 20, 12]);
+      setPopId(habitId);
+      setTimeout(() => setPopId(null), 320);
+    }
+    dispatch(toggleHabitCompletionFirestore(habitId, todayStr));
+  };
 
   const getGreeting = () => {
     const hour = new Date().getHours();
@@ -98,16 +154,31 @@ export default function DashboardPage() {
     return "Good evening";
   };
 
+  const getPriorityBadgeClass = (priority) => {
+    const p = (priority || "").toLowerCase();
+    if (p === "high") return "bg-rose-100 text-rose-800 dark:bg-rose-500/20 dark:text-rose-300";
+    if (p === "medium") return "bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300";
+    if (p === "low") return "bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300";
+    return "bg-indigo-50 text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300";
+  };
+
+  if (isInitialLoading) {
+    return <DashboardSkeleton />;
+  }
+
   return (
-    <div className="animate-fade-in-up h-full w-full flex flex-col justify-between gap-2 sm:gap-2.5 overflow-hidden select-none pr-0 sm:pr-0.5">
-      {/* Top Header Row: Greeting & Date badge on exact same line */}
-      <div className="shrink-0 flex items-center justify-between gap-3 w-full">
+    <PullToRefresh
+      onRefresh={loadAllData}
+      className="animate-fade-in-up lg:h-full w-full flex flex-col justify-between gap-2.5 sm:gap-3 lg:overflow-hidden"
+    >
+      {/* Top Header Row */}
+      <div className="shrink-0 flex items-center justify-between gap-2 w-full">
         <div className="min-w-0">
           <h1 className="text-lg sm:text-2xl md:text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight leading-tight truncate">
-            {getGreeting()}, {displayName.split(' ')[0]}
+            {getGreeting()}, {displayName.split(" ")[0]}
           </h1>
-          <p className="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 font-medium truncate">
-            Here's your productivity overview for today.
+          <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 font-medium truncate">
+            Here&apos;s your productivity overview for today.
           </p>
         </div>
         <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
@@ -115,159 +186,213 @@ export default function DashboardPage() {
             type="button"
             onClick={() => setShowWeeklyReset(true)}
             title="Weekly Reset Review"
-            aria-label="Weekly Reset Review"
-            className="flex h-7 w-7 sm:h-8 sm:w-8 items-center justify-center rounded-full border border-[#703ceb]/40 bg-[#703ceb]/10 hover:bg-[#703ceb]/20 text-[#703ceb] dark:text-[#9b72f5] transition shadow-xs cursor-pointer active:scale-95 shrink-0"
+            aria-label="Open Weekly Reset Review"
+            className="flex h-10 w-10 sm:h-9 sm:w-9 items-center justify-center rounded-full border border-[#703ceb]/40 bg-[#703ceb]/10 hover:bg-[#703ceb]/20 text-[#703ceb] dark:text-[#b794ff] transition shadow-xs cursor-pointer active:scale-95 shrink-0"
           >
-            <Sparkles className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#703ceb] dark:text-[#9b72f5]" />
+            <Sparkles className="w-4 h-4" aria-hidden="true" />
           </button>
-          <div className="flex items-center gap-1.5 sm:gap-2 rounded-full border border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-[#121214]/90 px-3 py-1 sm:px-3.5 sm:py-1.5 text-xs sm:text-sm font-semibold text-slate-700 dark:text-slate-200 shadow-xs shrink-0 whitespace-nowrap">
-            <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse shrink-0" />
-            <span>• {todayLabel}</span>
+          <div className="hidden sm:flex items-center gap-1.5 rounded-full border border-slate-200 dark:border-slate-700 bg-white/95 dark:bg-[#16161d] px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 shadow-xs shrink-0 whitespace-nowrap">
+            <span className="h-2 w-2 rounded-full bg-emerald-500 shrink-0" aria-hidden="true" />
+            <span>{todayLabel}</span>
           </div>
         </div>
       </div>
 
-      {/* Bento Stats Row: Compact single horizontal row */}
+      {/* Bento Stats Row: Accurate clickable KPI cards */}
       <div className="grid grid-cols-5 gap-1.5 sm:gap-2.5 md:gap-3 shrink-0">
-        <div className="bento-card !p-1.5 sm:!p-2.5 md:!p-3 bg-indigo-600 dark:bg-indigo-600 border-transparent text-white flex flex-col justify-between rounded-xl sm:rounded-2xl md:rounded-3xl min-w-0">
-          <div className="flex items-center justify-between mb-0.5 sm:mb-1">
-            <span className="text-indigo-100 text-[8px] sm:text-[10px] md:text-xs font-extrabold uppercase tracking-wider truncate">Total</span>
-            <div className="flex h-5 w-5 sm:h-6 sm:w-6 items-center justify-center rounded-lg sm:rounded-xl bg-white/20 shrink-0">
-              <ListTodo className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-white" />
-            </div>
-          </div>
-          <span className="text-sm sm:text-xl md:text-2xl font-black leading-none">{total}</span>
-        </div>
-
-        <div className="bento-card !p-1.5 sm:!p-2.5 md:!p-3 flex flex-col justify-between rounded-xl sm:rounded-2xl md:rounded-3xl min-w-0">
-          <div className="flex items-center justify-between mb-0.5 sm:mb-1">
-            <span className="text-slate-500 dark:text-slate-400 text-[8px] sm:text-[10px] md:text-xs font-extrabold uppercase tracking-wider truncate">Done</span>
-            <div className="flex h-5 w-5 sm:h-6 sm:w-6 items-center justify-center rounded-lg sm:rounded-xl bg-emerald-100 dark:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 shrink-0">
-              <CheckCircle2 className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
-            </div>
-          </div>
-          <span className="text-sm sm:text-xl md:text-2xl font-black text-slate-900 dark:text-white leading-none">{completed}</span>
-        </div>
-
-        <div className="bento-card !p-1.5 sm:!p-2.5 md:!p-3 flex flex-col justify-between rounded-xl sm:rounded-2xl md:rounded-3xl min-w-0">
-          <div className="flex items-center justify-between mb-0.5 sm:mb-1">
-            <span className="text-slate-500 dark:text-slate-400 text-[8px] sm:text-[10px] md:text-xs font-extrabold uppercase tracking-wider truncate">Active</span>
-            <div className="flex h-5 w-5 sm:h-6 sm:w-6 items-center justify-center rounded-lg sm:rounded-xl bg-blue-100 dark:bg-blue-500/20 text-blue-600 dark:text-blue-400 shrink-0">
-              <Circle className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
-            </div>
-          </div>
-          <span className="text-sm sm:text-xl md:text-2xl font-black text-slate-900 dark:text-white leading-none">{active}</span>
-        </div>
-
-        <div className="bento-card !p-1.5 sm:!p-2.5 md:!p-3 flex flex-col justify-between rounded-xl sm:rounded-2xl md:rounded-3xl min-w-0">
-          <div className="flex items-center justify-between mb-0.5 sm:mb-1">
-            <span className="text-slate-500 dark:text-slate-400 text-[8px] sm:text-[10px] md:text-xs font-extrabold uppercase tracking-wider truncate">High</span>
-            <div className="flex h-5 w-5 sm:h-6 sm:w-6 items-center justify-center rounded-lg sm:rounded-xl bg-rose-100 dark:bg-rose-500/20 text-rose-600 dark:text-rose-400 shrink-0">
-              <AlertCircle className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
-            </div>
-          </div>
-          <span className="text-sm sm:text-xl md:text-2xl font-black text-slate-900 dark:text-white leading-none">{highPriority}</span>
-        </div>
-
-        <div className="bento-card !p-1.5 sm:!p-2.5 md:!p-3 flex flex-col justify-between rounded-xl sm:rounded-2xl md:rounded-3xl min-w-0">
-          <div className="flex items-center justify-between mb-0.5 sm:mb-1">
-            <span className="text-slate-500 dark:text-slate-400 text-[8px] sm:text-[10px] md:text-xs font-extrabold uppercase tracking-wider truncate">Overdue</span>
-            <div className="flex h-5 w-5 sm:h-6 sm:w-6 items-center justify-center rounded-lg sm:rounded-xl bg-orange-100 dark:bg-orange-500/20 text-orange-600 dark:text-orange-400 shrink-0">
-              <AlertCircle className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
-            </div>
-          </div>
-          <span className="text-sm sm:text-xl md:text-2xl font-black text-slate-900 dark:text-white leading-none">{overdue}</span>
-        </div>
+        {[
+          { label: "Total", value: total, icon: ListTodo, primary: true, filter: "all" },
+          { label: "Done", value: completed, icon: CheckCircle2, iconCls: "bg-emerald-100 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300", filter: "completed" },
+          { label: "Active", value: active, icon: Circle, iconCls: "bg-indigo-100 dark:bg-indigo-500/20 text-indigo-700 dark:text-indigo-300", filter: "active" },
+          { label: "High", value: highPriority, icon: AlertCircle, iconCls: "bg-rose-100 dark:bg-rose-500/20 text-rose-700 dark:text-rose-300", filter: "high" },
+          { label: "Overdue", value: overdue, icon: Clock, iconCls: "bg-orange-100 dark:bg-orange-500/20 text-orange-700 dark:text-orange-300", filter: "overdue" },
+        ].map((stat) => {
+          const StatIcon = stat.icon;
+          return (
+            <button
+              key={stat.label}
+              type="button"
+              onClick={() => navigate("/tasks", { state: { presetFilter: stat.filter } })}
+              aria-label={`${stat.label}: ${stat.value} tasks`}
+              className={`bento-card !p-2 sm:!p-3 flex flex-col justify-between rounded-xl sm:rounded-2xl min-w-0 text-left transition active:scale-95 cursor-pointer ${
+                stat.primary
+                  ? "!bg-[#703ceb] dark:!bg-[#703ceb] border-transparent text-white"
+                  : ""
+              }`}
+            >
+              <div className="flex items-center justify-between gap-1 mb-1">
+                <span
+                  className={`text-[10px] sm:text-xs font-bold uppercase tracking-tight truncate ${
+                    stat.primary ? "text-indigo-100" : "text-slate-600 dark:text-slate-300"
+                  }`}
+                >
+                  {stat.label}
+                </span>
+                <div
+                  className={`hidden sm:flex h-6 w-6 items-center justify-center rounded-lg shrink-0 ${
+                    stat.primary ? "bg-white/20 text-white" : stat.iconCls
+                  }`}
+                >
+                  <StatIcon className="w-3.5 h-3.5" aria-hidden="true" />
+                </div>
+              </div>
+              <span
+                className={`text-base sm:text-xl md:text-2xl font-black leading-none ${
+                  stat.primary ? "text-white" : "text-slate-900 dark:text-white"
+                }`}
+              >
+                {stat.value}
+              </span>
+            </button>
+          );
+        })}
       </div>
 
-      {/* Main Tasks Grid: Dynamically stretches to fill available middle height, internally scrollable */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-2 sm:gap-2.5 flex-1 min-h-0 overflow-hidden">
+      {/* Main Tasks Grid */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 sm:gap-3 lg:flex-1 lg:min-h-0 lg:overflow-hidden">
         {/* Today's Tasks Column */}
-        <div className="bento-card !p-2.5 sm:!p-3 flex flex-col h-full min-h-0 overflow-hidden">
-          <div className="flex items-center justify-between mb-1.5 shrink-0">
-            <h2 className="text-xs sm:text-sm md:text-base font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
-              <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
-              Today’s Tasks
-              <span className="text-xs font-semibold text-slate-400 ml-1">({todayTasks.length})</span>
+        <div className="bento-card !p-3 sm:!p-4 flex flex-col lg:h-full lg:min-h-0 lg:overflow-hidden">
+          <div className="flex items-center justify-between mb-2 shrink-0">
+            <h2 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+              <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" aria-hidden="true" />
+              Today&apos;s Tasks
+              <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                ({todayTasks.length})
+              </span>
             </h2>
-            <Link to="/tasks" className="text-xs font-semibold text-indigo-600 dark:text-indigo-400 flex items-center gap-1 hover:underline">
-              View all <ArrowRight className="w-3 h-3" />
+            <Link
+              to="/tasks"
+              className="text-xs font-bold text-[#703ceb] dark:text-[#b794ff] flex items-center gap-1 hover:underline min-h-[36px] px-1"
+            >
+              View all <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
             </Link>
           </div>
 
-          <div className="space-y-1.5 flex-1 min-h-0 overflow-y-auto pr-1">
+          <div className="space-y-1.5 lg:flex-1 lg:min-h-0 lg:overflow-y-auto pr-0.5">
             {todayTasks.length === 0 ? (
-              <div className="h-full flex items-center justify-center rounded-xl border border-dashed border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#1a1a1e] p-3 text-center text-xs text-slate-500 dark:text-slate-400">
-                All caught up for today!
-              </div>
+              active > 0 || overdue > 0 ? (
+                <EmptyState
+                  icon={CalendarCheck2}
+                  title={`You have ${active} active task${active === 1 ? "" : "s"}`}
+                  description={
+                    overdue > 0
+                      ? `${overdue} overdue task${overdue === 1 ? "" : "s"} need attention. Nothing else is strictly due today.`
+                      : "No tasks are strictly due today, but you have upcoming active tasks to review."
+                  }
+                  actionLabel="View active tasks"
+                  onAction={() => navigate("/tasks", { state: { presetFilter: overdue > 0 ? "overdue" : "active" } })}
+                  className="py-5"
+                />
+              ) : (
+                <EmptyState
+                  icon={CheckCircle2}
+                  title="All caught up for today!"
+                  description="You have no active or overdue tasks right now."
+                  actionLabel="Add a task"
+                  onAction={() => navigate("/tasks", { state: { openQuickAdd: true } })}
+                  className="py-5"
+                />
+              )
             ) : (
-              todayTasks.map((task) => (
-                <div key={task.id} className="flex items-center justify-between rounded-xl border border-slate-200/80 dark:border-slate-800/60 bg-slate-50/80 dark:bg-[#1a1a1e] p-2 transition-all hover:bg-slate-100/80 dark:hover:bg-[#222226]">
-                  <div className="flex items-center gap-2 min-w-0 flex-1">
-                    <button
-                      type="button"
-                      onClick={() => dispatch(toggleTaskFirestore(task))}
-                      className="flex h-4.5 w-4.5 shrink-0 items-center justify-center rounded-full transition cursor-pointer"
-                      aria-label="Toggle complete"
+              todayTasks.map((task) => {
+                const taskOverdue = isTaskOverdue(task);
+                return (
+                  <div
+                    key={task.id}
+                    className={`flex items-center justify-between rounded-xl border p-2.5 min-h-[48px] transition-all ${
+                      taskOverdue
+                        ? "border-orange-300/80 bg-orange-50/70 dark:border-orange-500/30 dark:bg-orange-950/20"
+                        : "border-slate-200/80 dark:border-slate-800/80 bg-slate-50/80 dark:bg-[#1a1a22]"
+                    }`}
+                  >
+                    <div className="flex items-center gap-2 min-w-0 flex-1">
+                      <button
+                        type="button"
+                        onClick={() => handleToggleTask(task)}
+                        className={`flex h-9 w-9 -ml-1.5 shrink-0 items-center justify-center rounded-full transition cursor-pointer ${
+                          popId === task.id ? "animate-check-pop" : ""
+                        }`}
+                        aria-label={`Mark ${task.title} complete`}
+                      >
+                        <Circle className="h-5 w-5 text-slate-400 hover:text-[#703ceb]" />
+                      </button>
+                      <div className="min-w-0 flex-1">
+                        <span className="block text-xs sm:text-sm font-semibold truncate text-slate-900 dark:text-white">
+                          {task.title}
+                        </span>
+                        {taskOverdue && (
+                          <span className="inline-flex items-center gap-1 text-[10px] font-bold text-orange-700 dark:text-orange-300">
+                            <Clock className="h-3 w-3" aria-hidden="true" />
+                            Overdue
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                    <span
+                      className={`text-[10px] sm:text-xs font-bold px-2 py-0.5 rounded-lg shrink-0 ml-2 ${getPriorityBadgeClass(
+                        task.priority
+                      )}`}
                     >
-                      {task.completed ? (
-                        <CheckCircle2 className="h-4 w-4 text-emerald-500" />
-                      ) : (
-                        <Circle className="h-4 w-4 text-slate-400 hover:text-indigo-500" />
-                      )}
-                    </button>
-                    <span className={`text-xs sm:text-sm font-semibold truncate ${task.completed ? "text-slate-400 line-through dark:text-slate-500" : "text-slate-900 dark:text-white"}`}>
-                      {task.title}
+                      {task.priority || "Normal"}
                     </span>
                   </div>
-                  <span className="text-[10px] sm:text-xs font-bold px-2 py-0.5 rounded-lg bg-indigo-50 dark:bg-indigo-500/10 text-indigo-700 dark:text-indigo-400 shrink-0 ml-2">
-                    {task.priority || 'None'}
-                  </span>
-                </div>
-              ))
+                );
+              })
             )}
           </div>
         </div>
 
         {/* Priority Tasks Column */}
-        <div className="bento-card !p-2.5 sm:!p-3 flex flex-col h-full min-h-0 overflow-hidden">
-          <div className="flex items-center justify-between mb-1.5 shrink-0">
-            <h2 className="text-xs sm:text-sm md:text-base font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
-              <AlertCircle className="w-4 h-4 text-rose-500 shrink-0" />
+        <div className="bento-card !p-3 sm:!p-4 flex flex-col lg:h-full lg:min-h-0 lg:overflow-hidden">
+          <div className="flex items-center justify-between mb-2 shrink-0">
+            <h2 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+              <AlertCircle className="w-4 h-4 text-rose-500 shrink-0" aria-hidden="true" />
               Priority Tasks
-              <span className="text-xs font-semibold text-slate-400 ml-1">({highPriorityActive.length})</span>
+              <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                ({highPriorityActive.length})
+              </span>
             </h2>
-            <Link to="/tasks" className="text-xs font-semibold text-indigo-600 dark:text-indigo-400 flex items-center gap-1 hover:underline">
-              View all <ArrowRight className="w-3 h-3" />
+            <Link
+              to="/tasks"
+              className="text-xs font-bold text-[#703ceb] dark:text-[#b794ff] flex items-center gap-1 hover:underline min-h-[36px] px-1"
+            >
+              View all <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
             </Link>
           </div>
 
-          <div className="space-y-1.5 flex-1 min-h-0 overflow-y-auto pr-1">
+          <div className="space-y-1.5 lg:flex-1 lg:min-h-0 lg:overflow-y-auto pr-0.5">
             {highPriorityActive.length === 0 ? (
-              <div className="h-full flex items-center justify-center rounded-xl border border-dashed border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#1a1a1e] p-3 text-center text-xs text-slate-500 dark:text-slate-400">
-                No high priority tasks!
-              </div>
+              <EmptyState
+                icon={AlertCircle}
+                title="No high priority tasks"
+                description="Everything urgent is clear for now."
+                actionLabel="Add task"
+                onAction={() => navigate("/tasks", { state: { openQuickAdd: true } })}
+                className="py-5"
+              />
             ) : (
               highPriorityActive.map((task) => (
-                <div key={task.id} className="flex items-center justify-between rounded-xl border border-slate-200/80 dark:border-slate-800/60 bg-slate-50/80 dark:bg-[#1a1a1e] p-2 transition-all hover:bg-slate-100/80 dark:hover:bg-[#222226]">
+                <div
+                  key={task.id}
+                  className="flex items-center justify-between rounded-xl border border-slate-200/80 dark:border-slate-800/80 bg-slate-50/80 dark:bg-[#1a1a22] p-2.5 min-h-[48px] transition-all"
+                >
                   <div className="flex items-center gap-2 min-w-0 flex-1">
                     <button
                       type="button"
-                      onClick={() => dispatch(toggleTaskFirestore(task))}
-                      className="flex h-4.5 w-4.5 shrink-0 items-center justify-center rounded-full transition cursor-pointer"
-                      aria-label="Toggle complete"
+                      onClick={() => handleToggleTask(task)}
+                      className={`flex h-9 w-9 -ml-1.5 shrink-0 items-center justify-center rounded-full transition cursor-pointer ${
+                        popId === task.id ? "animate-check-pop" : ""
+                      }`}
+                      aria-label={`Mark ${task.title} complete`}
                     >
-                      {task.completed ? (
-                        <CheckCircle2 className="h-4 w-4 text-emerald-500" />
-                      ) : (
-                        <Circle className="h-4 w-4 text-slate-400 hover:text-indigo-500" />
-                      )}
+                      <Circle className="h-5 w-5 text-slate-400 hover:text-rose-500" />
                     </button>
-                    <span className={`text-xs sm:text-sm font-semibold truncate ${task.completed ? "text-slate-400 line-through dark:text-slate-500" : "text-slate-900 dark:text-white"}`}>
+                    <span className="text-xs sm:text-sm font-semibold truncate text-slate-900 dark:text-white">
                       {task.title}
                     </span>
                   </div>
-                  <span className="text-[10px] sm:text-xs font-bold px-2 py-0.5 rounded-lg bg-rose-50 dark:bg-rose-500/10 text-rose-700 dark:text-rose-400 shrink-0 ml-2">
+                  <span className="inline-flex items-center gap-1 text-[10px] sm:text-xs font-bold px-2 py-0.5 rounded-lg bg-rose-100 dark:bg-rose-500/20 text-rose-800 dark:text-rose-300 shrink-0 ml-2">
+                    <AlertCircle className="h-3 w-3" aria-hidden="true" />
                     High
                   </span>
                 </div>
@@ -278,19 +403,31 @@ export default function DashboardPage() {
       </div>
 
       {/* Today's Habits Overview */}
-      <div className="bento-card !p-2 sm:!p-2.5 md:!p-3 shrink-0 flex flex-col rounded-xl sm:rounded-2xl md:rounded-3xl">
-        <div className="flex items-center justify-between mb-1.5 shrink-0">
-          <span className="text-[11px] sm:text-xs font-extrabold uppercase tracking-wider text-slate-400 dark:text-slate-500 flex items-center gap-1.5">
-            <Flame className="w-3.5 h-3.5 text-amber-500" /> Today's Habits
+      <div className="bento-card !p-3 shrink-0 flex flex-col rounded-2xl">
+        <div className="flex items-center justify-between mb-2 shrink-0">
+          <span className="text-xs font-extrabold uppercase tracking-wider text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
+            <Flame className="w-4 h-4 text-amber-500" aria-hidden="true" />
+            Today&apos;s Habits
           </span>
-          <Link to="/habits" className="text-[11px] sm:text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline flex items-center gap-1">
-            View all <ArrowRight className="w-3 h-3" />
+          <Link
+            to="/habits"
+            className="text-xs font-bold text-[#703ceb] dark:text-[#b794ff] hover:underline flex items-center gap-1 min-h-[32px] px-1"
+          >
+            View all <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
           </Link>
         </div>
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-1.5 sm:gap-2 text-xs">
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2 text-xs">
           {activeHabitsList.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-[#1a1a1e] p-2 text-center text-xs text-slate-400 dark:text-slate-500 col-span-2 sm:col-span-3 md:col-span-6">
-              No active habits for today.
+            <div className="col-span-2 sm:col-span-3 md:col-span-6 flex items-center justify-between rounded-xl border border-dashed border-slate-300 dark:border-slate-700 bg-slate-50/70 dark:bg-[#1a1a22] p-3">
+              <span className="text-xs font-medium text-slate-600 dark:text-slate-300">
+                No habits yet. Build a daily streak!
+              </span>
+              <Link
+                to="/habits"
+                className="inline-flex items-center gap-1 rounded-lg bg-[#703ceb] px-3 py-1.5 text-xs font-bold text-white"
+              >
+                <Plus className="h-3.5 w-3.5" /> Add
+              </Link>
             </div>
           ) : (
             activeHabitsList.slice(0, 6).map((h) => {
@@ -298,28 +435,41 @@ export default function DashboardPage() {
                 (c) => c.habitId === h.id && c.date === todayStr && c.completed
               );
               return (
-                <div
+                <button
                   key={h.id}
-                  onClick={() => dispatch(toggleHabitCompletionFirestore(h.id, todayStr))}
-                  className="flex items-center gap-1.5 sm:gap-2 cursor-pointer p-1.5 sm:p-2 rounded-xl border border-slate-200/80 dark:border-slate-800/60 bg-slate-50/80 dark:bg-[#1a1a1e] hover:bg-slate-100/80 dark:hover:bg-[#222226] transition min-w-0"
+                  type="button"
+                  onClick={() => handleToggleHabit(h.id, isDone)}
+                  aria-pressed={isDone}
+                  aria-label={`${h.name}: ${isDone ? "completed" : "not completed"}`}
+                  className={`flex min-h-[44px] items-center gap-2 cursor-pointer p-2 rounded-xl border transition min-w-0 text-left active:scale-95 ${
+                    isDone
+                      ? "border-emerald-300/80 bg-emerald-50/80 dark:border-emerald-500/30 dark:bg-emerald-500/15"
+                      : "border-slate-200/80 dark:border-slate-800/80 bg-slate-50/80 dark:bg-[#1a1a22] hover:bg-slate-100 dark:hover:bg-[#22222d]"
+                  } ${popId === h.id ? "animate-check-pop" : ""}`}
                 >
-                  <span className={`text-xs ${isDone ? "text-emerald-500 font-bold" : "text-slate-400"}`}>
+                  <span
+                    className={`text-sm font-bold shrink-0 ${
+                      isDone ? "text-emerald-600 dark:text-emerald-400" : "text-slate-400"
+                    }`}
+                    aria-hidden="true"
+                  >
                     {isDone ? "✓" : "○"}
                   </span>
-                  <span className={`truncate text-xs font-semibold ${isDone ? "line-through text-slate-400" : "text-slate-900 dark:text-white"}`}>
+                  <span
+                    className={`truncate text-xs font-semibold ${
+                      isDone ? "line-through text-slate-500 dark:text-slate-400" : "text-slate-900 dark:text-white"
+                    }`}
+                  >
                     {h.name}
                   </span>
-                </div>
+                </button>
               );
             })
           )}
         </div>
       </div>
 
-      {/* Sunday Reset Modal Overlay */}
-      {showWeeklyReset && (
-        <WeeklyResetDashboard onClose={() => setShowWeeklyReset(false)} />
-      )}
-    </div>
+      {showWeeklyReset && <WeeklyResetDashboard onClose={() => setShowWeeklyReset(false)} />}
+    </PullToRefresh>
   );
 }

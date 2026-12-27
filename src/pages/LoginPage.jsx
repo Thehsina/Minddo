@@ -2,36 +2,38 @@ import { useState, useEffect } from "react";
 import { useDispatch } from "react-redux";
 import { supabase, isSupabaseConfigured, getCurrentUser } from "../supabase";
 import { useNavigate, useLocation, Link } from "react-router-dom";
-import { CheckCircle2, LogIn, UserPlus, ArrowRight, Sparkles } from "lucide-react";
+import { Check, Eye, EyeOff, LogIn, UserPlus, Sparkles } from "lucide-react";
 import BrandWordmark from "../components/BrandWordmark";
-import { useSplash, SPLASH_ANIMATION_DURATION } from "../SplashContext";
+import { useSplash } from "../SplashContext";
 import { useAuth } from "../AuthContext";
 import { startSupabaseDemoSession } from "../demo/demoSession";
 import Notification from "../components/Notification";
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-const validateLoginForm = ({ isLogin, email, password, name }) => {
-  const errors = {};
+const BENEFITS = [
+  "Tasks, calendar and habits together",
+  "Grocery, meals and expenses in AED",
+  "Sam AI helps plan your week",
+];
 
+const validateForm = ({ isLogin, email, password, name }) => {
+  const errors = {};
   if (!isLogin && !name.trim()) {
     errors.name = "Full name is required.";
   } else if (!isLogin && name.trim().length < 2) {
     errors.name = "Name must be at least 2 characters.";
   }
-
   if (!email.trim()) {
     errors.email = "Email is required.";
   } else if (!EMAIL_REGEX.test(email.trim())) {
     errors.email = "Please enter a valid email address.";
   }
-
   if (!password) {
     errors.password = "Password is required.";
   } else if (password.length < 6) {
     errors.password = "Password must be at least 6 characters.";
   }
-
   return errors;
 };
 
@@ -59,7 +61,7 @@ const friendlyAuthError = (messageOrCode) => {
     return "Password must be at least 6 characters.";
   }
   if (msg.includes("failed to fetch") || msg.includes("networkerror") || msg.includes("network error")) {
-    return "Unable to reach Supabase. Check your network and Supabase URL.";
+    return "Unable to reach Supabase. Check your internet connection.";
   }
   if (msg.includes("unauthorized") || msg.includes("invalid api key")) {
     return "Supabase credentials are invalid. Verify your anon key and URL.";
@@ -75,28 +77,31 @@ export default function LoginPage() {
   const { setUser } = useAuth();
   const fromPath = location.state?.from?.pathname || "/dashboard";
 
-  const [isLogin, setIsLogin] = useState(true);
+  const [isLogin, setIsLogin] = useState(location.pathname !== "/signup");
+  const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [name, setName] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [errors, setErrors] = useState({});
   const [authError, setAuthError] = useState("");
   const [loading, setLoading] = useState(false);
   const [demoLoading, setDemoLoading] = useState(false);
 
   useEffect(() => {
-    if (!location.state?.accountDeleted) return undefined;
+    if (location.pathname === "/signup") setIsLogin(false);
+    if (location.pathname === "/login" || location.pathname === "/signin") setIsLogin(true);
+  }, [location.pathname]);
 
+  useEffect(() => {
+    if (!location.state?.accountDeleted) return undefined;
     const timer = window.setTimeout(() => {
       navigate(location.pathname, { replace: true, state: null });
     }, 5000);
-
     return () => window.clearTimeout(timer);
   }, [location.pathname, location.state, navigate]);
 
   useEffect(() => {
     let active = true;
-
     const checkExistingSession = async () => {
       if (!isSupabaseConfigured) {
         const localUser = localStorage.getItem("tm.local_user");
@@ -105,13 +110,11 @@ export default function LoginPage() {
         }
         return;
       }
-
       const currentUser = await getCurrentUser();
       if (active && currentUser) {
         navigate(fromPath || "/dashboard", { replace: true });
       }
     };
-
     checkExistingSession();
     return () => {
       active = false;
@@ -123,11 +126,17 @@ export default function LoginPage() {
     setAuthError("");
   };
 
+  const toggleMode = () => {
+    setIsLogin((prev) => !prev);
+    setErrors({});
+    setAuthError("");
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     setAuthError("");
 
-    const validationErrors = validateLoginForm({ isLogin, email, password, name });
+    const validationErrors = validateForm({ isLogin, email, password, name });
     if (Object.keys(validationErrors).length > 0) {
       setErrors(validationErrors);
       return;
@@ -138,31 +147,22 @@ export default function LoginPage() {
       const localUser = {
         id: "local-user",
         email: email.trim(),
-        user_metadata: { display_name: displayName, full_name: displayName }
+        user_metadata: { display_name: displayName, full_name: displayName },
       };
       localStorage.setItem("tm.local_user", JSON.stringify(localUser));
-      
-      const localProfile = localStorage.getItem("tm.profile");
-      if (!localProfile) {
-        localStorage.setItem("tm.profile", JSON.stringify({
-          full_name: displayName,
-          email: email.trim()
-        }));
+      if (!localStorage.getItem("tm.profile")) {
+        localStorage.setItem(
+          "tm.profile",
+          JSON.stringify({ full_name: displayName, email: email.trim() })
+        );
       }
-      
-      // Update auth context state immediately
-      if (setUser) {
-        setUser(localUser);
-      }
-
-      // Show full splash screen animation once after login or sign-in
-      await triggerSplashTransition(fromPath || "/dashboard", SPLASH_ANIMATION_DURATION);
+      if (setUser) setUser(localUser);
+      await triggerSplashTransition(fromPath || "/dashboard", 600);
       return;
     }
 
     setErrors({});
     setLoading(true);
-
     try {
       let authUser = null;
       if (isLogin) {
@@ -179,39 +179,22 @@ export default function LoginPage() {
         const { data, error } = await supabase.auth.signUp({
           email: email.trim(),
           password,
-          options: {
-            data: {
-              display_name: name.trim(),
-            },
-          },
+          options: { data: { display_name: name.trim() } },
         });
         if (error) throw error;
         if (!data?.session) {
-          setAuthError(
-            "Account created. Please check your email and confirm your account before signing in."
-          );
+          setAuthError("Account created. Check your email to confirm before signing in.");
           return;
         }
         authUser = data.session.user;
       }
-
-      if (authUser && setUser) {
-        setUser(authUser);
-      }
-
-      // Show full splash screen animation once after login or sign-in
-      await triggerSplashTransition(fromPath || "/dashboard", SPLASH_ANIMATION_DURATION);
+      if (authUser && setUser) setUser(authUser);
+      await triggerSplashTransition(fromPath || "/dashboard", 600);
     } catch (err) {
       setAuthError(friendlyAuthError(err.code || err.message || err.toString()));
     } finally {
       setLoading(false);
     }
-  };
-
-  const toggleMode = () => {
-    setIsLogin(!isLogin);
-    setErrors({});
-    setAuthError("");
   };
 
   const handleExploreDemo = async () => {
@@ -220,14 +203,8 @@ export default function LoginPage() {
     setDemoLoading(true);
     showSplash();
     try {
-      const animTimer = new Promise((resolve) => setTimeout(resolve, SPLASH_ANIMATION_DURATION));
-      const [demoUser] = await Promise.all([
-        startSupabaseDemoSession(dispatch),
-        animTimer,
-      ]);
-      if (demoUser && setUser) {
-        setUser(demoUser);
-      }
+      const demoUser = await startSupabaseDemoSession(dispatch);
+      if (demoUser && setUser) setUser(demoUser);
       navigate("/dashboard", { replace: true });
     } catch (err) {
       setAuthError(friendlyAuthError(err?.code || err?.message || err?.toString()));
@@ -238,7 +215,7 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="flex justify-center items-center min-h-screen bg-slate-50 dark:bg-slate-900 p-4">
+    <div className="min-h-[100dvh] w-full overflow-x-hidden overflow-y-auto bg-[#FAFAFC] dark:bg-[#0d0d12] flex flex-col justify-between px-4 py-4 sm:px-6 lg:px-10 lg:py-6">
       <Notification
         message={
           location.state?.accountDeleted
@@ -246,155 +223,243 @@ export default function LoginPage() {
             : ""
         }
       />
-      <div className="grid w-full max-w-5xl grid-cols-1 items-center gap-8 md:grid-cols-2 animate-fade-in-up">
-        {/* Left Side: Branding / Hero */}
-        <div className="hidden h-full flex-col items-start justify-center p-8 text-left md:flex lg:p-12">
-          <BrandWordmark className="w-4/5 max-w-xs" showTagline />
-          <p className="mt-5 max-w-xl text-xl leading-relaxed text-slate-600 dark:text-slate-400">
-            Clear your mind. Organize your life. A unified workspace to capture your tasks, routines, and everything in between.
+
+      {/* Centered Single-Screen Workspace */}
+      <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col items-center justify-center lg:grid lg:grid-cols-12 lg:gap-12">
+        {/* Left Column (Desktop full pitch / Mobile compact logo + headline only) */}
+        <section className="w-full lg:col-span-6 flex flex-col items-center text-center lg:items-start lg:text-left mb-4 sm:mb-5 lg:mb-0">
+          <BrandWordmark
+            compact
+            showTagline={false}
+            className="w-fit"
+            imgClassName="h-9 sm:h-11 lg:h-12 w-auto object-contain"
+          />
+
+          <h1 className="mt-2.5 lg:mt-6 text-2xl sm:text-3xl lg:text-5xl font-extrabold tracking-tight text-slate-900 dark:text-white leading-tight">
+            Plan your day, calmly.
+          </h1>
+
+          <p className="mt-1 lg:mt-3 max-w-md text-xs sm:text-sm lg:text-base text-slate-600 dark:text-slate-300 leading-relaxed">
+            Tasks, habits, meals, expenses and Sam AI — in one simple workspace.
           </p>
-          <div className="mt-8 space-y-4">
-            {[
-              'Plan Your Days & Weeks',
-              'Seamless Activity Tracking',
-              'Frictionless Brain Dumps',
-            ].map((feature, i) => (
-              <div key={i} className="flex items-center gap-3 text-left">
-                <CheckCircle2 className="w-5 h-5 text-[#703ceb]" />
-                <span className="font-medium text-slate-700 dark:text-slate-300">{feature}</span>
-              </div>
+
+          {/* 3 clean text-only benefit lines on desktop (hidden on mobile to keep zero scroll) */}
+          <ul className="hidden lg:flex flex-col gap-3 mt-7 text-sm font-medium text-slate-700 dark:text-slate-200">
+            {BENEFITS.map((line) => (
+              <li key={line} className="flex items-center gap-3">
+                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-teal-500/12 text-teal-700 dark:bg-teal-400/15 dark:text-teal-300">
+                  <Check className="h-3.5 w-3.5 stroke-[2.75]" aria-hidden="true" />
+                </span>
+                <span>{line}</span>
+              </li>
             ))}
-          </div>
-        </div>
+          </ul>
+        </section>
 
-        {/* Right Side: Auth Form */}
-        <div className="bento-card mx-auto w-full max-w-md p-8 shadow-2xl shadow-gray-200/50 lg:p-12">
-          {/* Centered Minddo Logo */}
-          <div className="mb-6 flex justify-center items-center w-full">
-            <BrandWordmark compact showTagline={false} className="w-full flex justify-center items-center" imgClassName="h-auto w-[180px] sm:w-[220px] mx-auto object-contain" />
+        {/* Right Column: Main Focus Auth Card */}
+        <section
+          className="w-full max-w-sm lg:max-w-[410px] lg:col-span-6 lg:justify-self-end rounded-3xl border border-slate-200/90 bg-white p-5 sm:p-7 shadow-[0_12px_40px_-16px_rgba(11,15,51,0.12)] dark:border-slate-800 dark:bg-[#15151d]"
+          aria-label={isLogin ? "Sign in" : "Create account"}
+        >
+          <div className="mb-4">
+            <h2 className="text-lg sm:text-xl font-bold text-slate-900 dark:text-white tracking-tight">
+              {isLogin ? "Sign in to Minddo" : "Create your account"}
+            </h2>
+            <p className="mt-0.5 text-xs sm:text-sm text-slate-600 dark:text-slate-400">
+              {isLogin ? "Enter your email and password to continue." : "Start organizing your day in seconds."}
+            </p>
           </div>
-          <h2 className="text-2xl font-bold text-slate-900 dark:text-white text-center mb-2">
-            {isLogin ? "Welcome back" : "Create an account"}
-          </h2>
-          <p className="text-slate-500 dark:text-slate-400 text-center mb-8 font-medium">
-            {isLogin ? "Enter your details to access your dashboard." : "Start organizing your life today."}
-          </p>
 
-          <form onSubmit={handleSubmit} className="space-y-5" noValidate>
+          <form onSubmit={handleSubmit} className="space-y-3" noValidate>
             {!isSupabaseConfigured && (
-            <div className="bg-yellow-50 dark:bg-yellow-500/10 border border-yellow-200 dark:border-yellow-500/20 text-yellow-700 dark:text-yellow-300 p-3 rounded-xl text-sm font-medium">
-              Supabase is not configured correctly. Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY in your .env file and restart the dev server.
-            </div>
-          )}
-          {authError && (
-            <div className="bg-rose-50 dark:bg-rose-500/10 border border-rose-200 dark:border-rose-500/20 text-rose-600 dark:text-rose-400 p-3 rounded-xl text-sm font-medium flex items-center gap-2">
-              <LogIn className="w-4 h-4 shrink-0" />
-              {authError}
-            </div>
-          )}
+              <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
+                Supabase is not configured. Check your environment variables.
+              </div>
+            )}
+
+            {authError && (
+              <div
+                role="alert"
+                className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-300"
+              >
+                {authError}
+              </div>
+            )}
 
             {!isLogin && (
               <div>
-                <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Full Name</label>
+                <label
+                  htmlFor="auth-name"
+                  className="mb-1 block text-xs sm:text-sm font-semibold text-slate-700 dark:text-slate-200"
+                >
+                  Full name
+                </label>
                 <input
-                  className={`w-full bg-slate-50 dark:bg-[#1a1a1e] border ${errors.name ? "border-rose-500 focus:ring-rose-500/50" : "border-slate-200 dark:border-slate-800/60 focus:ring-indigo-500/50"} rounded-xl p-3 text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 transition-shadow`}
-                  placeholder="John Doe"
+                  id="auth-name"
+                  name="name"
+                  type="text"
+                  autoComplete="name"
+                  placeholder="Your name"
                   value={name}
                   onChange={(e) => {
                     setName(e.target.value);
                     clearFieldError("name");
                   }}
+                  aria-invalid={Boolean(errors.name)}
+                  className={`h-12 w-full rounded-xl border bg-slate-50/70 px-3.5 text-sm sm:text-base text-slate-900 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-2 dark:bg-[#1c1c27] dark:text-white dark:focus:bg-[#1f1f2b] ${
+                    errors.name
+                      ? "border-rose-500 focus:ring-rose-500/35"
+                      : "border-slate-300 focus:border-[#703ceb] focus:ring-[#703ceb]/25 dark:border-slate-700"
+                  }`}
                 />
-                {errors.name && <p className="mt-1.5 text-xs text-rose-500 font-medium">{errors.name}</p>}
+                {errors.name && (
+                  <p className="mt-1 text-xs font-medium text-rose-600 dark:text-rose-400">
+                    {errors.name}
+                  </p>
+                )}
               </div>
             )}
 
             <div>
-              <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Email</label>
+              <label
+                htmlFor="auth-email"
+                className="mb-1 block text-xs sm:text-sm font-semibold text-slate-700 dark:text-slate-200"
+              >
+                Email
+              </label>
               <input
-                className={`w-full bg-slate-50 dark:bg-[#1a1a1e] border ${errors.email ? "border-rose-500 focus:ring-rose-500/50" : "border-slate-200 dark:border-slate-800/60 focus:ring-indigo-500/50"} rounded-xl p-3 text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 transition-shadow`}
-                placeholder="you@example.com"
+                id="auth-email"
+                name="email"
                 type="email"
+                inputMode="email"
+                autoComplete="email"
+                placeholder="you@example.com"
                 value={email}
                 onChange={(e) => {
                   setEmail(e.target.value);
                   clearFieldError("email");
                 }}
+                aria-invalid={Boolean(errors.email)}
+                className={`h-12 w-full rounded-xl border bg-slate-50/70 px-3.5 text-sm sm:text-base text-slate-900 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-2 dark:bg-[#1c1c27] dark:text-white dark:focus:bg-[#1f1f2b] ${
+                  errors.email
+                    ? "border-rose-500 focus:ring-rose-500/35"
+                    : "border-slate-300 focus:border-[#703ceb] focus:ring-[#703ceb]/25 dark:border-slate-700"
+                }`}
               />
-              {errors.email && <p className="mt-1.5 text-xs text-rose-500 font-medium">{errors.email}</p>}
+              {errors.email && (
+                <p className="mt-1 text-xs font-medium text-rose-600 dark:text-rose-400">
+                  {errors.email}
+                </p>
+              )}
             </div>
 
             <div>
-              <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Password</label>
-              <input
-                type="password"
-                className={`w-full bg-slate-50 dark:bg-[#1a1a1e] border ${errors.password ? "border-rose-500 focus:ring-rose-500/50" : "border-slate-200 dark:border-slate-800/60 focus:ring-indigo-500/50"} rounded-xl p-3 text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 transition-shadow`}
-                placeholder="••••••••"
-                value={password}
-                onChange={(e) => {
-                  setPassword(e.target.value);
-                  clearFieldError("password");
-                }}
-              />
-              {errors.password && <p className="mt-1.5 text-xs text-rose-500 font-medium">{errors.password}</p>}
+              <label
+                htmlFor="auth-password"
+                className="mb-1 block text-xs sm:text-sm font-semibold text-slate-700 dark:text-slate-200"
+              >
+                Password
+              </label>
+              <div className="relative">
+                <input
+                  id="auth-password"
+                  name="password"
+                  type={showPassword ? "text" : "password"}
+                  autoComplete={isLogin ? "current-password" : "new-password"}
+                  placeholder="••••••••"
+                  value={password}
+                  onChange={(e) => {
+                    setPassword(e.target.value);
+                    clearFieldError("password");
+                  }}
+                  aria-invalid={Boolean(errors.password)}
+                  className={`h-12 w-full rounded-xl border bg-slate-50/70 pl-3.5 pr-12 text-sm sm:text-base text-slate-900 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-2 dark:bg-[#1c1c27] dark:text-white dark:focus:bg-[#1f1f2b] ${
+                    errors.password
+                      ? "border-rose-500 focus:ring-rose-500/35"
+                      : "border-slate-300 focus:border-[#703ceb] focus:ring-[#703ceb]/25 dark:border-slate-700"
+                  }`}
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={showPassword ? "Hide password" : "Show password"}
+                  className="absolute inset-y-0 right-0 flex w-11 items-center justify-center rounded-r-xl text-slate-500 hover:text-slate-900 focus:outline-none focus:text-[#703ceb] dark:text-slate-400 dark:hover:text-white cursor-pointer"
+                >
+                  {showPassword ? (
+                    <EyeOff className="h-4.5 w-4.5" aria-hidden="true" />
+                  ) : (
+                    <Eye className="h-4.5 w-4.5" aria-hidden="true" />
+                  )}
+                </button>
+              </div>
+              {errors.password && (
+                <p className="mt-1 text-xs font-medium text-rose-600 dark:text-rose-400">
+                  {errors.password}
+                </p>
+              )}
             </div>
 
             <button
               type="submit"
-              disabled={loading}
-              className="mt-2 flex w-full items-center justify-center gap-2 rounded-xl bg-[#703ceb] hover:bg-[#5f2fd0] py-3 font-semibold text-white shadow-md shadow-[#703ceb]/25 transition-colors disabled:cursor-not-allowed disabled:opacity-70 cursor-pointer"
+              disabled={loading || demoLoading}
+              className="mt-1 flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#703ceb] text-sm sm:text-base font-semibold text-white shadow-sm hover:bg-[#5f2fd0] focus:outline-none focus:ring-4 focus:ring-[#703ceb]/30 disabled:opacity-65 cursor-pointer"
             >
               {loading ? (
-                "Please wait..."
+                <span>Please wait...</span>
               ) : (
                 <>
-                  {isLogin ? <LogIn size={18} /> : <UserPlus size={18} />}
+                  {isLogin ? <LogIn className="h-4 w-4" aria-hidden="true" /> : <UserPlus className="h-4 w-4" aria-hidden="true" />}
                   <span>{isLogin ? "Sign In" : "Create Account"}</span>
-                  {isLogin ? <ArrowRight size={18} /> : null}
                 </>
               )}
             </button>
 
-            <div className="my-4 flex items-center">
-              <div className="flex-grow border-t border-gray-300"></div>
-              <span className="px-3 text-sm text-gray-400">Or</span>
-              <div className="flex-grow border-t border-gray-300"></div>
+            <div className="flex items-center py-0.5" aria-hidden="true">
+              <div className="h-px flex-1 bg-slate-200 dark:bg-slate-700" />
+              <span className="px-3 text-xs font-medium text-slate-500 dark:text-slate-400">or</span>
+              <div className="h-px flex-1 bg-slate-200 dark:bg-slate-700" />
             </div>
 
             <button
               type="button"
               onClick={handleExploreDemo}
               disabled={loading || demoLoading}
-              className="w-full flex items-center justify-center gap-2 rounded-xl border border-[#703ceb]/30 bg-[#703ceb]/10 hover:bg-[#703ceb]/15 dark:bg-[#703ceb]/15 dark:hover:bg-[#703ceb]/25 text-[#703ceb] dark:text-[#b794ff] font-semibold py-3 transition-colors cursor-pointer disabled:opacity-60"
+              className="flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-teal-600/30 bg-teal-50/70 text-sm font-semibold text-teal-800 hover:bg-teal-100/80 focus:outline-none focus:ring-4 focus:ring-teal-500/20 dark:border-teal-400/30 dark:bg-teal-500/10 dark:text-teal-200 dark:hover:bg-teal-500/20 disabled:opacity-60 cursor-pointer"
             >
-              <Sparkles size={18} />
-              <span>{demoLoading ? "Starting Demo..." : "Explore Demo"}</span>
+              <Sparkles className="h-4 w-4" aria-hidden="true" />
+              <span>{demoLoading ? "Opening demo..." : "Explore Demo"}</span>
             </button>
 
-            <button
-              type="button"
-              onClick={toggleMode}
-              className="w-full bg-slate-50 dark:bg-[#1a1a1e] hover:bg-slate-100 dark:hover:bg-[#2a2a2e] text-slate-700 dark:text-slate-300 font-semibold py-3 rounded-xl border border-slate-200 dark:border-slate-800/60 transition-colors"
-            >
-              {isLogin ? "Don't have an account? Sign Up" : "Already have an account? Sign In"}
-            </button>
-            <div className="flex justify-center gap-4 pt-1">
-              <Link
-                to="/privacy"
-                className="text-xs font-medium text-slate-500 transition-colors hover:text-indigo-600 hover:underline dark:text-slate-400 dark:hover:text-indigo-400"
+            <div className="pt-1 text-center text-xs sm:text-sm text-slate-600 dark:text-slate-400">
+              {isLogin ? "Don't have an account? " : "Already have an account? "}
+              <button
+                type="button"
+                onClick={toggleMode}
+                className="inline-flex min-h-[44px] items-center font-semibold text-[#703ceb] hover:underline focus:outline-none focus:underline dark:text-[#b794ff] cursor-pointer"
               >
-                Privacy Policy
-              </Link>
-              <Link
-                to="/delete-account"
-                className="text-xs font-medium text-slate-500 transition-colors hover:text-indigo-600 hover:underline dark:text-slate-400 dark:hover:text-indigo-400"
-              >
-                Delete Account
-              </Link>
+                {isLogin ? "Sign Up" : "Sign In"}
+              </button>
             </div>
           </form>
-        </div>
-      </div>
+        </section>
+      </main>
+
+      {/* Subtle Footer */}
+      <footer className="mt-2 flex shrink-0 items-center justify-center gap-5 text-xs text-slate-500 dark:text-slate-400">
+        <Link
+          to="/privacy"
+          className="inline-flex min-h-[36px] items-center font-medium hover:text-[#703ceb] hover:underline dark:hover:text-[#b794ff]"
+        >
+          Privacy Policy
+        </Link>
+        <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">·</span>
+        <Link
+          to="/delete-account"
+          className="inline-flex min-h-[36px] items-center font-medium hover:text-[#703ceb] hover:underline dark:hover:text-[#b794ff]"
+        >
+          Delete Account
+        </Link>
+      </footer>
     </div>
   );
 }

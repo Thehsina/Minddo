@@ -56,11 +56,14 @@ export default function MobileHeader() {
             <button
               type="button"
               onClick={handleExitDemo}
-              className="inline-flex h-8.5 sm:h-9 items-center gap-1.5 rounded-xl border border-amber-300/80 bg-amber-50 px-2.5 text-[11px] sm:text-xs font-semibold text-amber-800 transition hover:bg-amber-100 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300 dark:hover:bg-amber-500/20 shrink-0 cursor-pointer"
-              title="Exit Demo Mode"
+              className="inline-flex min-h-[38px] sm:h-9 items-center gap-1.5 rounded-xl border border-amber-400/80 bg-amber-100 px-2.5 text-[11px] sm:text-xs font-bold text-amber-900 transition hover:bg-amber-200 dark:border-amber-500/40 dark:bg-amber-500/20 dark:text-amber-200 dark:hover:bg-amber-500/30 shrink-0 cursor-pointer"
+              title="Demo Mode active — tap to exit"
+              aria-label="Exit Demo Mode"
             >
-              <LogOut className="h-3.5 w-3.5" />
+              <span className="h-2 w-2 rounded-full bg-amber-500 animate-pulse shrink-0" aria-hidden="true" />
+              <span className="hidden xs:inline">Demo · </span>
               <span>Exit Demo</span>
+              <LogOut className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             </button>
           )}
 
@@ -68,17 +71,17 @@ export default function MobileHeader() {
 
           <Link
             to="/settings"
-            className="flex h-8.5 w-8.5 sm:h-9 sm:w-9 items-center justify-center rounded-xl border border-slate-200 bg-white/80 text-slate-700 shadow-2xs transition hover:bg-slate-100 hover:text-indigo-600 dark:border-slate-700 dark:bg-[#17181c]/80 dark:text-slate-100 dark:hover:bg-[#1d1f24] dark:hover:text-indigo-400 shrink-0 cursor-pointer"
+            className="flex h-10 w-10 sm:h-9 sm:w-9 items-center justify-center rounded-xl border border-slate-200 bg-white/80 text-slate-700 shadow-2xs transition hover:bg-slate-100 hover:text-indigo-600 dark:border-slate-700 dark:bg-[#17181c]/80 dark:text-slate-100 dark:hover:bg-[#1d1f24] dark:hover:text-indigo-400 shrink-0 cursor-pointer"
             aria-label="Settings"
             title="Settings"
           >
-            <Settings className="h-4 w-4 text-slate-600 dark:text-slate-300" />
+            <Settings className="h-4.5 w-4.5 sm:h-4 sm:w-4 text-slate-600 dark:text-slate-300" />
           </Link>
 
           {/* Circular Compact Profile Avatar */}
           <Link
             to="/profile"
-            className="relative flex h-8.5 w-8.5 sm:h-9 sm:w-9 items-center justify-center rounded-full overflow-hidden border border-slate-200 dark:border-slate-700/80 bg-slate-100 dark:bg-slate-800 shadow-2xs transition hover:ring-2 hover:ring-indigo-500/40 hover:scale-105 active:scale-95 shrink-0 cursor-pointer"
+            className="relative flex h-10 w-10 sm:h-9 sm:w-9 items-center justify-center rounded-full overflow-hidden border border-slate-200 dark:border-slate-700/80 bg-slate-100 dark:bg-slate-800 shadow-2xs transition hover:ring-2 hover:ring-indigo-500/40 hover:scale-105 active:scale-95 shrink-0 cursor-pointer"
             aria-label="Profile"
             title={profile.full_name || "Profile"}
           >

@@ -7,9 +7,36 @@ const normalizeDateForInput = (value) => {
 
 export const STORAGE_KEYS = {
   notifications: "tm.notifications",
+  demoNotifications: "tm.demo.notifications",
   settings: "tm.notificationSettings",
   reminders: "tm.reminders",
   fired: "tm.notifications.fired",
+};
+
+const getNotificationsKey = () => {
+  try {
+    return typeof localStorage !== "undefined" && localStorage.getItem("tm.demo.active") === "true"
+      ? STORAGE_KEYS.demoNotifications
+      : STORAGE_KEYS.notifications;
+  } catch {
+    return STORAGE_KEYS.notifications;
+  }
+};
+
+const deduplicateNotificationsList = (items = []) => {
+  const seen = new Set();
+  const out = [];
+  for (const item of items) {
+    if (!item) continue;
+    const dayKey = (item.scheduledAt || item.createdAt || "").slice(0, 10);
+    const sig = `${item.id}|${(item.title || "").toLowerCase().trim()}|${(item.message || "").toLowerCase().trim()}|${dayKey}`;
+    const contentSig = `${(item.title || "").toLowerCase().trim()}|${(item.message || "").toLowerCase().trim()}|${dayKey}`;
+    if (seen.has(sig) || seen.has(contentSig)) continue;
+    seen.add(sig);
+    seen.add(contentSig);
+    out.push(item);
+  }
+  return out;
 };
 
 export const defaultNotificationSettings = {
@@ -69,11 +96,12 @@ export const saveNotificationSettings = (nextSettings) => {
 };
 
 export const readNotifications = () => {
-  const items = safeRead(STORAGE_KEYS.notifications, []);
-  return Array.isArray(items) ? items : [];
+  const items = safeRead(getNotificationsKey(), []);
+  return deduplicateNotificationsList(Array.isArray(items) ? items : []);
 };
 
-export const writeNotifications = (items) => safeWrite(STORAGE_KEYS.notifications, items);
+export const writeNotifications = (items) =>
+  safeWrite(getNotificationsKey(), deduplicateNotificationsList(items));
 
 export const normalizeNotification = (input = {}) => {
   const timestamp = input.createdAt || new Date().toISOString();
@@ -96,8 +124,19 @@ export const normalizeNotification = (input = {}) => {
 };
 
 export const addNotification = (input = {}) => {
+  const normalized = normalizeNotification(input);
   const items = readNotifications();
-  const next = [normalizeNotification(input), ...items.filter((item) => item.id !== input.id)];
+  const dayKey = (normalized.scheduledAt || normalized.createdAt || "").slice(0, 10);
+  const isDup = (item) => {
+    if (item.id === normalized.id) return true;
+    const itemDay = (item.scheduledAt || item.createdAt || "").slice(0, 10);
+    return (
+      itemDay === dayKey &&
+      (item.title || "").toLowerCase().trim() === normalized.title.toLowerCase().trim() &&
+      (item.message || "").toLowerCase().trim() === normalized.message.toLowerCase().trim()
+    );
+  };
+  const next = [normalized, ...items.filter((item) => !isDup(item))];
   writeNotifications(next);
   return next[0];
 };

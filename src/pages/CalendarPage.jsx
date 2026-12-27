@@ -1,12 +1,13 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Calendar, dateFnsLocalizer } from "react-big-calendar";
 import { format, parse, startOfWeek, getDay } from "date-fns";
 import { enUS } from "date-fns/locale";
 import { useSelector, useDispatch } from "react-redux";
 import { useNavigate } from "react-router-dom";
 import { toggleTaskFirestore } from "../redux/tasksSlice";
-import { CalendarDays, Edit2, CheckCircle2, Circle, X } from "lucide-react";
+import { CalendarDays, Edit2, CheckCircle2, Circle, X, ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { formatDue } from "../utils/dateUtils";
+import EmptyState from "../components/EmptyState";
 import "react-big-calendar/lib/css/react-big-calendar.css";
 
 const locales = {
@@ -70,62 +71,84 @@ function TaskEvent({ event }) {
 
 function CalendarToolbar({ label, onNavigate, onView, view }) {
   return (
-    <div className="flex items-center justify-between gap-1 sm:gap-4 mb-3 sm:mb-4 w-full flex-nowrap">
-      {/* Left side: Navigation buttons ("Today", "Back", "Next") */}
-      <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
-        <button
-          type="button"
-          onClick={() => onNavigate("TODAY")}
-          className="px-2 sm:px-3 py-1 sm:py-1.5 text-xs sm:text-sm font-semibold rounded-lg sm:rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#1a1a1e] text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#222226] transition-colors shadow-2xs cursor-pointer"
-        >
-          Today
-        </button>
+    <div className="mb-3 sm:mb-4 w-full space-y-2 sm:space-y-0 sm:flex sm:items-center sm:justify-between sm:gap-3">
+      {/* Row 1 on mobile: Full untruncated Month/Year + Prev/Next */}
+      <div className="flex items-center justify-between gap-2 sm:order-2">
         <button
           type="button"
           onClick={() => onNavigate("PREV")}
-          className="px-2 sm:px-3 py-1 sm:py-1.5 text-xs sm:text-sm font-semibold rounded-lg sm:rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#1a1a1e] text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#222226] transition-colors shadow-2xs cursor-pointer"
+          aria-label="Previous period"
+          className="flex h-10 w-10 sm:h-9 sm:w-9 items-center justify-center rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#1a1a22] text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#24242f] cursor-pointer shrink-0"
         >
-          Back
+          <ChevronLeft className="h-4 w-4" />
         </button>
+
+        <h2 className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white text-center whitespace-nowrap">
+          {label}
+        </h2>
+
         <button
           type="button"
           onClick={() => onNavigate("NEXT")}
-          className="px-2 sm:px-3 py-1 sm:py-1.5 text-xs sm:text-sm font-semibold rounded-lg sm:rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#1a1a1e] text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#222226] transition-colors shadow-2xs cursor-pointer"
+          aria-label="Next period"
+          className="flex h-10 w-10 sm:h-9 sm:w-9 items-center justify-center rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#1a1a22] text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#24242f] cursor-pointer shrink-0"
         >
-          Next
+          <ChevronRight className="h-4 w-4" />
         </button>
       </div>
 
-      {/* Center: Current Month and Year title (e.g., "October 2026") */}
-      <div className="flex items-center justify-center min-w-0 px-1 sm:px-2 text-center">
-        <h2 className="text-xs sm:text-base md:text-lg font-bold text-slate-900 dark:text-white truncate">
-          {label}
-        </h2>
-      </div>
+      {/* Row 2 on mobile: Today + View switch */}
+      <div className="flex items-center justify-between gap-2 sm:order-1">
+        <button
+          type="button"
+          onClick={() => onNavigate("TODAY")}
+          className="min-h-[38px] px-3 py-1.5 text-xs sm:text-sm font-bold rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#1a1a22] text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#24242f] cursor-pointer shrink-0"
+        >
+          Today
+        </button>
 
-      {/* Right side: View selector buttons ("Month", "Week", "Day") */}
-      <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
-        {[
-          { key: "month", label: "Month" },
-          { key: "week", label: "Week" },
-          { key: "day", label: "Day" },
-        ].map(({ key, label: viewLabel }) => {
-          const isActive = view === key;
-          return (
+        <div className="flex items-center gap-1 rounded-xl bg-slate-100 dark:bg-[#1a1a22] p-0.5 border border-slate-200/80 dark:border-slate-800 sm:hidden">
+          {[
+            { key: "month", label: "Month" },
+            { key: "week", label: "Week" },
+            { key: "day", label: "Day" },
+          ].map(({ key, label: viewLabel }) => (
             <button
               key={key}
               type="button"
               onClick={() => onView(key)}
-              className={`px-2 sm:px-3 py-1 sm:py-1.5 text-xs sm:text-sm font-semibold rounded-lg sm:rounded-xl transition-all cursor-pointer ${
-                isActive
-                  ? "bg-indigo-600 text-white shadow-2xs"
-                  : "border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#1a1a1e] text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#222226] shadow-2xs"
+              className={`min-h-[34px] px-3 py-1 text-xs font-bold rounded-lg transition-all cursor-pointer ${
+                view === key
+                  ? "bg-[#703ceb] text-white shadow-2xs"
+                  : "text-slate-600 dark:text-slate-300"
               }`}
             >
               {viewLabel}
             </button>
-          );
-        })}
+          ))}
+        </div>
+      </div>
+
+      {/* Desktop View Selector */}
+      <div className="hidden sm:flex items-center gap-1 rounded-xl bg-slate-100 dark:bg-[#1a1a22] p-0.5 border border-slate-200/80 dark:border-slate-800 sm:order-3 shrink-0">
+        {[
+          { key: "month", label: "Month" },
+          { key: "week", label: "Week" },
+          { key: "day", label: "Day" },
+        ].map(({ key, label: viewLabel }) => (
+          <button
+            key={key}
+            type="button"
+            onClick={() => onView(key)}
+            className={`px-3 py-1.5 text-xs sm:text-sm font-bold rounded-lg transition-all cursor-pointer ${
+              view === key
+                ? "bg-[#703ceb] text-white shadow-2xs"
+                : "text-slate-600 dark:text-slate-300 hover:bg-white/70 dark:hover:bg-white/10"
+            }`}
+          >
+            {viewLabel}
+          </button>
+        ))}
       </div>
     </div>
   );
@@ -137,6 +160,12 @@ export default function CalendarPage() {
   const navigate = useNavigate();
   const [view, setView] = useState("month");
   const [selectedTask, setSelectedTask] = useState(null);
+
+  useEffect(() => {
+    const onQuickAddEvent = () => navigate("/tasks", { state: { openQuickAdd: true } });
+    window.addEventListener("minddo:quick-add-event", onQuickAddEvent);
+    return () => window.removeEventListener("minddo:quick-add-event", onQuickAddEvent);
+  }, [navigate]);
 
   const events = tasks
     .filter(task => task.dueDate)
@@ -217,8 +246,20 @@ export default function CalendarPage() {
       </div>
 
       {/* Main Calendar Card - fills available space with integrated Legend, zero scrollbar */}
-      <div className="bento-card !p-2.5 sm:!p-4 shadow-xs w-full flex-1 min-h-0 flex flex-col overflow-hidden">
-        <div className="flex-1 min-h-0 w-full flex flex-col">
+      <div className="bento-card !p-2.5 sm:!p-4 shadow-xs w-full flex-1 min-h-[380px] sm:min-h-0 flex flex-col overflow-hidden">
+        {events.length === 0 && (
+          <div className="mb-2">
+            <EmptyState
+              icon={CalendarDays}
+              title="No dated events yet"
+              description="Add a due date to a task to see it on your calendar."
+              actionLabel="Add event"
+              onAction={() => navigate("/tasks", { state: { openQuickAdd: true } })}
+              className="py-4"
+            />
+          </div>
+        )}
+        <div className="flex-1 min-h-[320px] w-full flex flex-col">
           <Calendar
             localizer={localizer}
             events={events}

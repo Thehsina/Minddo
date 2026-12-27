@@ -1,10 +1,13 @@
 import { useSelector, useDispatch } from "react-redux";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
+import { useLocation } from "react-router-dom";
 import TaskList from "../components/TaskList";
 import TaskBoard from "../components/TaskBoard";
 import FilterTask from "../components/FilterTask";
 import { fetchTasksFirestore } from "../redux/tasksSlice";
-import { CheckSquare, LayoutList, Kanban, Search, ArrowUpDown } from "lucide-react";
+import { CheckSquare, LayoutList, Kanban, Search, ArrowUpDown, X } from "lucide-react";
+import { ListSkeleton } from "../components/Skeleton";
+import PullToRefresh from "../components/PullToRefresh";
 
 const getTaskDateValue = (task) => {
   if (!task.dueDate) return Number.MAX_SAFE_INTEGER;
@@ -22,16 +25,42 @@ const getPriorityScore = (priority) => {
 
 export default function TasksPage() {
   const dispatch = useDispatch();
+  const location = useLocation();
   const tasks = useSelector((state) => state.tasks);
-  const [filter, setFilter] = useState("all");
-  const [priorityFilter, setPriorityFilter] = useState("all");
+  const preset = location.state?.presetFilter;
+  const [filter, setFilter] = useState(
+    preset && ["all", "active", "completed", "today", "upcoming", "overdue"].includes(preset)
+      ? preset
+      : "all"
+  );
+  const [priorityFilter, setPriorityFilter] = useState(preset === "high" ? "high" : "all");
   const [viewMode, setViewMode] = useState("list");
   const [search, setSearch] = useState("");
   const [sortBy, setSortBy] = useState("dueDate");
+  const [isLoading, setIsLoading] = useState(tasks.length === 0);
+
+  const reloadTasks = useCallback(async () => {
+    await dispatch(fetchTasksFirestore());
+  }, [dispatch]);
 
   useEffect(() => {
-    dispatch(fetchTasksFirestore());
-  }, [dispatch]);
+    let active = true;
+    reloadTasks().finally(() => {
+      if (active) setIsLoading(false);
+    });
+    return () => {
+      active = false;
+    };
+  }, [reloadTasks]);
+
+  useEffect(() => {
+    if (location.state?.openQuickAdd) {
+      const t = setTimeout(() => {
+        window.dispatchEvent(new CustomEvent("minddo:quick-add-task"));
+      }, 120);
+      return () => clearTimeout(t);
+    }
+  }, [location.state]);
 
   const today = new Date();
   const startOfToday = new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime();
@@ -107,17 +136,28 @@ export default function TasksPage() {
         </div>
       </div>
 
-      {/* 2. Search and Filter Row */}
-      <div className="shrink-0 flex flex-col space-y-2 sm:space-y-0 sm:flex-row sm:items-center justify-between gap-2 max-w-full">
+      {/* 2. Sticky Search and Filter Row */}
+      <div className="sticky-filter-bar shrink-0 flex flex-col space-y-2 sm:space-y-0 sm:flex-row sm:items-center justify-between gap-2 max-w-full rounded-2xl bg-slate-50/90 dark:bg-[#0d0d11]/90 py-1">
         {/* Search input */}
-        <div className="flex items-center gap-2 rounded-2xl border border-slate-200 dark:border-slate-800/60 bg-slate-50 dark:bg-[#1a1a1e] px-3.5 py-2 w-full sm:max-w-xs md:max-w-sm">
-          <Search className="w-4 h-4 text-slate-400 shrink-0" />
+        <div className="flex items-center gap-2 rounded-2xl border border-slate-200 dark:border-slate-800/80 bg-white dark:bg-[#1a1a22] px-3.5 py-2.5 w-full sm:max-w-xs md:max-w-sm min-h-[44px]">
+          <Search className="w-4 h-4 text-slate-400 shrink-0" aria-hidden="true" />
           <input
             value={search}
             onChange={(event) => setSearch(event.target.value)}
             placeholder="Search tasks..."
-            className="w-full bg-transparent text-xs sm:text-sm font-medium text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none"
+            aria-label="Search tasks"
+            className="w-full bg-transparent text-sm font-medium text-slate-900 dark:text-white placeholder:text-slate-500 focus:outline-none"
           />
+          {search && (
+            <button
+              type="button"
+              onClick={() => setSearch("")}
+              aria-label="Clear search"
+              className="p-1 text-slate-400 hover:text-slate-700 dark:hover:text-white cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          )}
         </div>
 
         {/* Priority Buttons + Filter Dropdown + (Due Date + View Toggle locked on same line) */}
@@ -206,8 +246,12 @@ export default function TasksPage() {
       </div>
 
       {/* 3. Task List / Board Content Area */}
-      <div className="lg:flex-1 lg:min-h-0 flex flex-col lg:overflow-hidden max-w-full">
-        {viewMode === "list" ? (
+      <PullToRefresh onRefresh={reloadTasks} className="lg:flex-1 lg:min-h-0 flex flex-col lg:overflow-hidden max-w-full">
+        {isLoading ? (
+          <div className="bento-card !p-3 sm:!p-4">
+            <ListSkeleton rows={5} />
+          </div>
+        ) : viewMode === "list" ? (
           <div className="bento-card lg:flex-1 lg:min-h-0 flex flex-col !p-3 sm:!p-4 lg:overflow-hidden max-w-full">
             <TaskList tasks={filteredTasks} />
           </div>
@@ -216,7 +260,7 @@ export default function TasksPage() {
             <TaskBoard tasks={filteredTasks} />
           </div>
         )}
-      </div>
+      </PullToRefresh>
     </div>
   );
 }

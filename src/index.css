@@ -44,10 +44,23 @@
   html {
     scroll-behavior: smooth;
     font-family: 'Inter', sans-serif;
+    font-size: 16px;
+  }
+
+  html[data-font-size="small"] {
+    font-size: 14.5px;
+  }
+
+  html[data-font-size="medium"] {
+    font-size: 16px;
+  }
+
+  html[data-font-size="large"] {
+    font-size: 17.5px;
   }
 
   body {
-    @apply bg-slate-50 text-slate-900 dark:bg-[#0a0a0b] dark:text-slate-100 antialiased selection:bg-indigo-500/30;
+    @apply bg-slate-50 text-slate-900 dark:bg-[#0d0d11] dark:text-slate-100 antialiased selection:bg-indigo-500/30;
   }
 
   button,
@@ -494,4 +507,36 @@
 .sam-waving {
   animation: waveHand 2.5s ease-in-out infinite;
   transform-origin: bottom center;
+}
+
+@keyframes checkPop {
+  0% { transform: scale(1); }
+  45% { transform: scale(1.22); }
+  100% { transform: scale(1); }
+}
+
+.animate-check-pop {
+  animation: checkPop 280ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Ensure dark-mode purple theme contrast is crisp */
+.dark .bento-card {
+  background-color: #14141a;
+  border-color: rgba(140, 86, 242, 0.16);
+}
+
+/* Larger readable muted text floor on mobile */
+@media (max-width: 639px) {
+  .rbc-header {
+    font-size: 0.68rem !important;
+    padding: 5px 1px !important;
+  }
+}
+
+/* Keep sticky search/filter bars cleanly opaque */
+.sticky-filter-bar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  backdrop-filter: blur(10px);
 }

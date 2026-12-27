@@ -279,19 +279,19 @@ export default function TaskDetailsModal({
 
         </div>
 
-        {/* Action buttons footer */}
-        <div className="p-3 sm:p-4 border-t border-slate-100 dark:border-slate-800/60 bg-slate-50 dark:bg-[#1a1a1e] flex flex-row items-center justify-end gap-2 shrink-0">
+        {/* Action buttons footer (always visible above mobile keyboard) */}
+        <div className="p-3 sm:p-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] border-t border-slate-100 dark:border-slate-800/60 bg-slate-50 dark:bg-[#1a1a22] flex flex-row items-center justify-end gap-2 shrink-0">
           <button
             type="button"
             onClick={onClose}
-            className="flex-1 sm:flex-initial min-h-[40px] px-4 py-2 rounded-xl text-xs sm:text-sm font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+            className="flex-1 sm:flex-initial min-h-[44px] px-4 py-2 rounded-xl text-sm font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-800 transition-colors cursor-pointer"
           >
             Cancel
           </button>
           <button
             type="button"
             onClick={onSave}
-            className="flex-1 sm:flex-initial min-h-[40px] px-5 py-2 rounded-xl text-xs sm:text-sm font-bold text-white bg-indigo-600 hover:bg-indigo-700 transition-colors shadow-xs cursor-pointer"
+            className="flex-1 sm:flex-initial min-h-[44px] px-5 py-2 rounded-xl text-sm font-bold text-white bg-[#703ceb] hover:bg-[#5f2fd0] transition-colors shadow-xs cursor-pointer"
           >
             Save Task
           </button>

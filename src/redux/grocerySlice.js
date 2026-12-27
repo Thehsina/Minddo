@@ -2,6 +2,19 @@
 import { createSlice } from "@reduxjs/toolkit";
 import { supabase, isSupabaseConfigured, getCurrentUser } from "../supabase.js";
 
+const dedupeGrocery = (items = []) => {
+  const seen = new Set();
+  const out = [];
+  for (const raw of items || []) {
+    const item = normalizeGroceryItem(raw);
+    const key = item.id || `${item.listType}:${item.name.toLowerCase().trim()}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(item);
+  }
+  return out;
+};
+
 const normalizeGroceryItem = (item = {}) => ({
   id: item.id || `grocery-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`,
   name: item.name || "",
@@ -17,7 +30,7 @@ const grocerySlice = createSlice({
   name: "grocery",
   initialState: [],
   reducers: {
-    setGrocery: (state, action) => action.payload.map(normalizeGroceryItem),
+    setGrocery: (state, action) => dedupeGrocery(action.payload || []),
     addItem: (state, action) => {
       const normalized = normalizeGroceryItem(action.payload);
       const existsIndex = state.findIndex((i) => i.id === normalized.id);

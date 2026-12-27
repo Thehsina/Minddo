@@ -2,6 +2,20 @@
 import { createSlice } from "@reduxjs/toolkit";
 import { supabase, isSupabaseConfigured, getCurrentUser } from "../supabase.js";
 
+const dedupeTasksById = (items = []) => {
+  const seen = new Set();
+  const out = [];
+  for (const item of items || []) {
+    if (!item) continue;
+    const normalized = normalizeTask(item);
+    const key = normalized.id || `${normalized.title}__${normalized.dueDate}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(normalized);
+  }
+  return out;
+};
+
 const tasksSlice = createSlice({
   name: "tasks",
 
@@ -9,12 +23,17 @@ const tasksSlice = createSlice({
 
   reducers: {
     setTasks: (state, action) => {
-      return action.payload;
+      return dedupeTasksById(action.payload || []);
     },
 
     addTask: (state, action) => {
       const normalized = normalizeTask(action.payload);
-      state.push(normalized);
+      const existsIdx = state.findIndex((t) => t.id === normalized.id);
+      if (existsIdx === -1) {
+        state.push(normalized);
+      } else {
+        state[existsIdx] = normalized;
+      }
     },
 
     toggleTask: (state, action) => {
@@ -137,11 +156,13 @@ export const fetchTasksFirestore = () => async (dispatch) => {
 
     if (error) throw error;
 
-    const tasks = (data || []).map(mapTaskFromDb);
+    const tasks = dedupeTasksById((data || []).map(mapTaskFromDb));
     localStorage.setItem("tm.tasks", JSON.stringify(tasks));
     dispatch(setTasks(tasks));
   } catch (err) {
     console.error("Fetch tasks failed:", err);
+    const cached = readLocalTasks();
+    if (cached.length) dispatch(setTasks(cached));
   }
 };
 

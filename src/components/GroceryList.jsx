@@ -31,6 +31,10 @@ import {
 import GroceryBudgetCard from "./GroceryBudgetCard";
 import GroceryBudgetModal from "./GroceryBudgetModal";
 import { fetchExpensesFirestore } from "../redux/expensesSlice";
+import SwipeableRow from "./SwipeableRow";
+import EmptyState from "./EmptyState";
+import PullToRefresh from "./PullToRefresh";
+import { triggerHaptic } from "../utils/haptics";
 
 const defaultBucketLabel = (listType) => (listType === "monthly" ? "This Month" : "This Week");
 
@@ -65,7 +69,7 @@ function GroceryCard({ group, onClick }) {
             <span className="text-[8px] sm:text-[9px] font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-500/15 px-1.5 py-0.5 rounded-md">
               {group.listType === "monthly" ? "Monthly" : "Weekly"}
             </span>
-            <h3 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white truncate mt-1 leading-tight">
+            <h3 className="text-sm font-bold text-slate-900 dark:text-white mt-1 leading-snug break-words">
               {group.label}
             </h3>
           </div>
@@ -237,6 +241,18 @@ export default function GroceryList() {
   const [editName, setEditName] = useState("");
   const [editQuantity, setEditQuantity] = useState("");
   const [confirmDelete, setConfirmDelete] = useState(null);
+  const newItemInputRef = useRef(null);
+
+  useEffect(() => {
+    const onQuickAdd = () => {
+      if (newItemInputRef.current) {
+        newItemInputRef.current.scrollIntoView({ behavior: "smooth", block: "center" });
+        newItemInputRef.current.focus();
+      }
+    };
+    window.addEventListener("minddo:quick-add-grocery", onQuickAdd);
+    return () => window.removeEventListener("minddo:quick-add-grocery", onQuickAdd);
+  }, []);
 
   // Realtime multi-device sync
   useEffect(() => {
@@ -435,38 +451,49 @@ export default function GroceryList() {
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-2 sm:gap-2.5 overflow-hidden max-w-full">
-      {/* 1. COMPACT UNIFIED TOP HEADER */}
-      <div className="shrink-0 flex items-center justify-between gap-2 pb-1 border-b border-slate-200/60 dark:border-slate-800/60">
-        <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
-          <div className="w-7 h-7 sm:w-8 sm:h-8 bg-indigo-100 dark:bg-indigo-500/20 text-indigo-600 dark:text-indigo-400 rounded-xl flex items-center justify-center shrink-0">
-            <ShoppingCart className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+      {/* 1. COMPACT UNIFIED TOP HEADER (wraps cleanly on 360px so nothing clips) */}
+      <div className="shrink-0 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pb-1.5 border-b border-slate-200/60 dark:border-slate-800/60">
+        <div className="flex items-center justify-between gap-2 min-w-0">
+          <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
+            <div className="w-8 h-8 bg-indigo-100 dark:bg-indigo-500/20 text-indigo-600 dark:text-indigo-400 rounded-xl flex items-center justify-center shrink-0">
+              <ShoppingCart className="w-4 h-4" aria-hidden="true" />
+            </div>
+            <div className="min-w-0">
+              <h1 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white tracking-tight leading-tight">
+                Grocery
+              </h1>
+              <p className="text-xs text-slate-600 dark:text-slate-300 leading-tight">
+                Shopping lists &amp; pantry
+              </p>
+            </div>
           </div>
-          <div className="min-w-0">
-            <h1 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white tracking-tight leading-tight truncate">
-              Grocery
-            </h1>
-            <p className="text-[10px] sm:text-xs text-slate-500 dark:text-slate-400 leading-none mt-0.5 truncate">
-              Shopping lists & pantry
-            </p>
-          </div>
-        </div>
 
-        {/* Right Header Controls: Budget Button, List Type Toggle & Search */}
-        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-          {/* Weekly Grocery Budget Button */}
+          {/* Weekly Grocery Budget Button (always visible) */}
           <button
             type="button"
             onClick={() => setShowBudgetModal(true)}
-            className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-[#703ceb]/10 hover:bg-[#703ceb]/20 text-[#703ceb] dark:text-[#9b72f5] border border-[#703ceb]/30 text-xs font-bold transition cursor-pointer shadow-2xs whitespace-nowrap"
+            className="sm:hidden flex min-h-[38px] items-center gap-1 px-2.5 py-1 rounded-xl bg-[#703ceb]/10 hover:bg-[#703ceb]/20 text-[#703ceb] dark:text-[#b794ff] border border-[#703ceb]/30 text-xs font-bold transition cursor-pointer whitespace-nowrap shrink-0"
             title="Set weekly grocery budget"
           >
-            <Wallet className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">Budget:</span>
-            <span>{weeklyBudget} AED/wk</span>
+            <Wallet className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>{weeklyBudget} AED</span>
+          </button>
+        </div>
+
+        {/* Right Header Controls: Sticky-friendly Budget, Toggle & Search */}
+        <div className="sticky-filter-bar flex flex-wrap sm:flex-nowrap items-center gap-1.5 sm:gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => setShowBudgetModal(true)}
+            className="hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[#703ceb]/10 hover:bg-[#703ceb]/20 text-[#703ceb] dark:text-[#b794ff] border border-[#703ceb]/30 text-xs font-bold transition cursor-pointer shadow-2xs whitespace-nowrap"
+            title="Set weekly grocery budget"
+          >
+            <Wallet className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Budget: {weeklyBudget} AED/wk</span>
           </button>
 
           {/* Weekly / Monthly Pill Toggle */}
-          <div className="flex items-center p-0.5 rounded-xl bg-slate-100 dark:bg-slate-800/80 border border-slate-200/60 dark:border-slate-700/60">
+          <div className="flex items-center p-0.5 rounded-xl bg-slate-100 dark:bg-slate-800/80 border border-slate-200/60 dark:border-slate-700/60 shrink-0">
             {[
               { value: "weekly", label: "Weekly" },
               { value: "monthly", label: "Monthly" },
@@ -475,10 +502,10 @@ export default function GroceryList() {
                 key={option.value}
                 type="button"
                 onClick={() => setListType(option.value)}
-                className={`px-2.5 py-1 rounded-lg text-xs font-bold transition cursor-pointer ${
+                className={`min-h-[36px] sm:min-h-0 px-3 py-1 rounded-lg text-xs font-bold transition cursor-pointer ${
                   listType === option.value
-                    ? "bg-white text-slate-900 shadow-2xs dark:bg-[#121214] dark:text-white"
-                    : "text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
+                    ? "bg-white text-slate-900 shadow-2xs dark:bg-[#14141a] dark:text-white"
+                    : "text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white"
                 }`}
               >
                 {option.label}
@@ -487,13 +514,14 @@ export default function GroceryList() {
           </div>
 
           {/* Search Input */}
-          <div className="flex items-center gap-1.5 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-[#121214] px-2.5 py-1 w-28 sm:w-44 shadow-2xs">
-            <Search className="h-3 w-3 text-slate-400 shrink-0" />
+          <div className="flex flex-1 sm:flex-initial items-center gap-1.5 rounded-xl border border-slate-200/80 dark:border-slate-700 bg-white dark:bg-[#16161d] px-2.5 py-1.5 min-h-[38px] sm:w-44 shadow-2xs min-w-[120px]">
+            <Search className="h-3.5 w-3.5 text-slate-400 shrink-0" aria-hidden="true" />
             <input
               value={search}
               onChange={(event) => setSearch(event.target.value)}
-              placeholder="Search..."
-              className="w-full border-none bg-transparent text-xs font-medium text-slate-900 placeholder:text-slate-400 focus:outline-none dark:text-slate-100"
+              placeholder="Search items..."
+              aria-label="Search grocery items"
+              className="w-full border-none bg-transparent text-xs font-medium text-slate-900 placeholder:text-slate-500 focus:outline-none dark:text-slate-100"
             />
           </div>
         </div>
@@ -507,6 +535,7 @@ export default function GroceryList() {
           <div className="pb-2 border-b border-slate-100 dark:border-slate-800/80 shrink-0">
             <div className="flex flex-col sm:flex-row gap-1.5">
               <input
+                ref={newItemInputRef}
                 type="text"
                 value={newItemName}
                 onChange={(event) => setNewItemName(event.target.value)}
@@ -514,7 +543,7 @@ export default function GroceryList() {
                 onKeyDown={(event) => {
                   if (event.key === "Enter") handleAddCurrentList();
                 }}
-                className="flex-1 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-[#16171a] px-3 py-1.5 text-xs font-medium text-slate-900 dark:text-white outline-none placeholder:text-slate-400 focus:border-indigo-400"
+                className="flex-1 min-h-[42px] rounded-xl border border-slate-200/80 dark:border-slate-700 bg-slate-50/70 dark:bg-[#1a1a22] px-3 py-2 text-xs sm:text-sm font-medium text-slate-900 dark:text-white outline-none placeholder:text-slate-500 focus:border-[#703ceb]"
               />
               <div className="flex items-center gap-1.5">
                 <input
@@ -571,13 +600,16 @@ export default function GroceryList() {
             </div>
 
             {filteredGroups.length === 0 ? (
-              <div className="flex h-full min-h-[160px] flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed border-slate-200 dark:border-slate-800 bg-slate-50/40 p-6 text-center text-xs text-slate-400 dark:text-slate-500">
-                <ShoppingBag className="w-6 h-6 text-slate-300 dark:text-slate-700" />
-                <span className="font-semibold">No groceries for {listType === "monthly" ? "This Month" : "This Week"}.</span>
-                <span className="text-[10px]">Type an item name above to create your list.</span>
-              </div>
+              <EmptyState
+                icon={ShoppingBag}
+                title={`No groceries for ${listType === "monthly" ? "this month" : "this week"}`}
+                description="Add your first item above to organize your shopping list."
+                actionLabel="Add grocery item"
+                onAction={() => newItemInputRef.current?.focus()}
+                className="my-4"
+              />
             ) : (
-              <div className="grid grid-cols-2 sm:grid-cols-2 xl:grid-cols-3 gap-2 sm:gap-2.5">
+              <div className="grid grid-cols-1 xs:grid-cols-2 sm:grid-cols-2 xl:grid-cols-3 gap-2.5">
                 {filteredGroups.map((group) => (
                   <GroceryCard key={group.key} group={group} onClick={() => openGroup(group)} />
                 ))}
@@ -633,24 +665,37 @@ export default function GroceryList() {
                 </div>
               ) : (
                 filteredSelectedItems.map((item) => (
-                  <GroceryItemRow
+                  <SwipeableRow
                     key={item.id}
-                    item={item}
-                    isEditing={editingId === item.id}
-                    editName={editName}
-                    onEditNameChange={setEditName}
-                    editQuantity={editQuantity}
-                    onEditQuantityChange={setEditQuantity}
-                    onStartEdit={() => startEdit(item)}
-                    onCancelEdit={() => {
-                      setEditingId(null);
-                      setEditName("");
-                      setEditQuantity("");
+                    isCompleted={Boolean(item.completed)}
+                    onComplete={() => {
+                      if (!item.completed) triggerHaptic([10, 18, 10]);
+                      dispatch(updateItemFirestore({ ...item, completed: !item.completed }));
                     }}
-                    onSaveEdit={() => saveEdit(item)}
-                    onToggleComplete={() => dispatch(updateItemFirestore({ ...item, completed: !item.completed }))}
+                    onEdit={() => startEdit(item)}
                     onDelete={() => dispatch(deleteItemFirestore(item.id))}
-                  />
+                  >
+                    <GroceryItemRow
+                      item={item}
+                      isEditing={editingId === item.id}
+                      editName={editName}
+                      onEditNameChange={setEditName}
+                      editQuantity={editQuantity}
+                      onEditQuantityChange={setEditQuantity}
+                      onStartEdit={() => startEdit(item)}
+                      onCancelEdit={() => {
+                        setEditingId(null);
+                        setEditName("");
+                        setEditQuantity("");
+                      }}
+                      onSaveEdit={() => saveEdit(item)}
+                      onToggleComplete={() => {
+                        if (!item.completed) triggerHaptic([10, 18, 10]);
+                        dispatch(updateItemFirestore({ ...item, completed: !item.completed }));
+                      }}
+                      onDelete={() => dispatch(deleteItemFirestore(item.id))}
+                    />
+                  </SwipeableRow>
                 ))
               )}
             </div>

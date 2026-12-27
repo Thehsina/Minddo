@@ -16,8 +16,11 @@ import {
   Check,
   AlertCircle,
   X,
-  ShieldCheck,
+  Type,
+  Vibrate,
+  Sparkles,
 } from "lucide-react";
+import { ONBOARDING_STORAGE_KEY } from "../components/OnboardingModal";
 import { Link, useNavigate } from "react-router-dom";
 import {
   getBrowserNotificationPermission,
@@ -27,7 +30,7 @@ import {
 } from "../utils/notifications";
 
 export default function SettingsPage() {
-  const { darkMode, toggleDarkMode } = useTheme();
+  const { darkMode, toggleDarkMode, fontSize, setFontSize, hapticsEnabled, setHapticsEnabled } = useTheme();
   const { signOut, user, isDemo, setUser } = useAuth();
   const dispatch = useDispatch();
   const profile = useSelector((state) => state.profile || {});
@@ -196,7 +199,7 @@ export default function SettingsPage() {
   };
 
   return (
-    <div className="h-full flex flex-col justify-start gap-2 sm:gap-3 max-w-3xl mx-auto w-full overflow-hidden select-none">
+    <div className="min-h-full lg:h-full flex flex-col justify-start gap-3 max-w-3xl mx-auto w-full lg:overflow-y-auto pb-6">
       {/* Compact Top Header */}
       <div className="shrink-0 flex items-center justify-between gap-3 pb-1 border-b border-slate-200/60 dark:border-slate-800/60">
         <div className="flex items-center gap-2 sm:gap-2.5">
@@ -280,7 +283,97 @@ export default function SettingsPage() {
           </div>
         </div>
 
-        {/* Row 2: Push Notifications Card */}
+        {/* Row 2: Text Size & Haptics Preferences */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 shrink-0">
+          {/* Font Size Card */}
+          <div className="bento-card !p-3 sm:!p-3.5 rounded-2xl flex flex-col gap-2.5">
+            <div className="flex items-center gap-2.5">
+              <div className="w-8 h-8 bg-[#703ceb]/15 text-[#703ceb] dark:text-[#b794ff] rounded-xl flex items-center justify-center shrink-0">
+                <Type className="w-4 h-4" aria-hidden="true" />
+              </div>
+              <div>
+                <h3 className="text-sm font-semibold text-slate-900 dark:text-white leading-tight">
+                  Font Size
+                </h3>
+                <p className="text-xs text-slate-600 dark:text-slate-300">
+                  Applies across all pages
+                </p>
+              </div>
+            </div>
+            <div className="grid grid-cols-3 gap-1.5" role="radiogroup" aria-label="Font size">
+              {[
+                { id: "small", label: "Small" },
+                { id: "medium", label: "Medium" },
+                { id: "large", label: "Large" },
+              ].map((opt) => {
+                const active = fontSize === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    onClick={() => setFontSize(opt.id)}
+                    className={`min-h-[42px] rounded-xl text-xs font-bold border transition cursor-pointer ${
+                      active
+                        ? "bg-[#703ceb] text-white border-[#703ceb] shadow-xs"
+                        : "bg-slate-50 text-slate-700 border-slate-200 dark:bg-[#1a1a22] dark:text-slate-200 dark:border-slate-700"
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Haptics & Onboarding Card */}
+          <div className="bento-card !p-3 sm:!p-3.5 rounded-2xl flex flex-col justify-between gap-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-8 h-8 bg-teal-100 dark:bg-teal-500/20 text-teal-700 dark:text-teal-300 rounded-xl flex items-center justify-center shrink-0">
+                  <Vibrate className="w-4 h-4" aria-hidden="true" />
+                </div>
+                <div className="min-w-0">
+                  <h3 className="text-sm font-semibold text-slate-900 dark:text-white leading-tight truncate">
+                    Haptic Feedback
+                  </h3>
+                  <p className="text-xs text-slate-600 dark:text-slate-300 truncate">
+                    Gentle pulse when completing items
+                  </p>
+                </div>
+              </div>
+              <label className="relative inline-flex items-center cursor-pointer shrink-0" aria-label="Toggle haptic feedback">
+                <input
+                  type="checkbox"
+                  className="sr-only peer"
+                  checked={hapticsEnabled}
+                  onChange={(e) => setHapticsEnabled(e.target.checked)}
+                />
+                <div className="w-11 h-6 bg-slate-200 rounded-full peer dark:bg-slate-700 peer-checked:after:translate-x-5 peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-teal-600" />
+              </label>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                try {
+                  localStorage.removeItem(ONBOARDING_STORAGE_KEY);
+                } catch {
+                  // ignore
+                }
+                navigate("/dashboard");
+                window.location.reload();
+              }}
+              className="flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border border-[#703ceb]/30 bg-[#703ceb]/10 px-3 text-xs font-bold text-[#703ceb] dark:text-[#b794ff] hover:bg-[#703ceb]/20 transition cursor-pointer"
+            >
+              <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+              Replay Welcome Tour
+            </button>
+          </div>
+        </div>
+
+        {/* Row 3: Push Notifications Card */}
         <div className="bento-card !p-2.5 sm:!p-3.5 rounded-2xl flex flex-col justify-between shrink-0 hover:border-blue-300/60 dark:hover:border-blue-500/40 transition-all">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">

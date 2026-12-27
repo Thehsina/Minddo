@@ -24,6 +24,8 @@ import {
   RotateCw,
 } from "lucide-react";
 import { formatLocalDate, getWeekDates, formatWeekRangeString } from "../utils/dateUtils";
+import EmptyState from "../components/EmptyState";
+import PullToRefresh from "../components/PullToRefresh";
 
 const MEAL_TYPES = [
   { id: "breakfast", label: "Breakfast", icon: "☀" },
@@ -104,6 +106,19 @@ export default function MealPlannerPage() {
     dispatch(fetchMealsFirestore());
     dispatch(fetchGroceryFirestore());
   }, [dispatch]);
+
+  useEffect(() => {
+    const onQuickAdd = () => {
+      const idx = DAYS_OF_WEEK.findIndex((d) => d.full === selectedMobileDay);
+      const safeIdx = idx >= 0 ? idx : 0;
+      const dObj = DAYS_OF_WEEK[safeIdx];
+      const dateForDay = weekDates[safeIdx];
+      const dateStrForDay = dateForDay ? formatLocalDate(dateForDay) : formatLocalDate(new Date());
+      openAddModal(dateStrForDay, dObj.full, "dinner");
+    };
+    window.addEventListener("minddo:quick-add-meal", onQuickAdd);
+    return () => window.removeEventListener("minddo:quick-add-meal", onQuickAdd);
+  });
 
   // Set default mobile selected day to Today if current week
   useEffect(() => {
@@ -653,7 +668,20 @@ export default function MealPlannerPage() {
                   )}
                 </div>
 
-                {/* 4 Compact Meal Slots */}
+                {/* Friendly empty state when day has zero planned meals */}
+                {MEAL_TYPES.every((mType) => !getMealForSlot(dateForDay, dObj.full, mType.id)) ? (
+                  <EmptyState
+                    icon={Utensils}
+                    title={`No meals planned for ${dObj.full}`}
+                    description="Start with one easy meal and Minddo will help gather your ingredients."
+                    actionLabel={`Plan ${dObj.short} dinner`}
+                    onAction={() => {
+                      const slotDateStr = dateForDay ? formatLocalDate(dateForDay) : formatLocalDate(new Date());
+                      openAddModal(slotDateStr, dObj.full, "dinner");
+                    }}
+                    className="py-6"
+                  />
+                ) : (
                 <div className="space-y-1.5">
                   {MEAL_TYPES.map((mType) => {
                     const existingMeal = getMealForSlot(dateForDay, dObj.full, mType.id);
@@ -722,6 +750,7 @@ export default function MealPlannerPage() {
                     );
                   })}
                 </div>
+                )}
               </div>
             );
           })()}

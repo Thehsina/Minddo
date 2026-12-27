@@ -4,6 +4,22 @@ import { supabase, isSupabaseConfigured, getCurrentUser } from "../supabase.js";
 import { addNotification, addReminderRecord, createReminderRecord } from "../utils/notifications.js";
 import { formatLocalDate } from "../utils/dateUtils.js";
 
+const deduplicateHabits = (list = []) => {
+  const seenIds = new Set();
+  const seenNames = new Set();
+  const out = [];
+  for (const h of list || []) {
+    if (!h) continue;
+    const normalized = normalizeHabit(h);
+    const nameKey = normalized.name.trim().toLowerCase();
+    if (seenIds.has(normalized.id) || (nameKey && seenNames.has(nameKey))) continue;
+    seenIds.add(normalized.id);
+    if (nameKey) seenNames.add(nameKey);
+    out.push(normalized);
+  }
+  return out;
+};
+
 const DEFAULT_DEMO_HABITS = [];
 
 const buildDemoCompletions = () => [];
@@ -50,11 +66,18 @@ const habitsSlice = createSlice({
   },
   reducers: {
     setHabitsState: (state, action) => {
-      state.habits = (action.payload.habits || []).map(normalizeHabit);
-      state.completions = deduplicateCompletions(action.payload.completions || []);
+      state.habits = deduplicateHabits(action.payload.habits || []);
+      const validIds = new Set(state.habits.map((h) => h.id));
+      state.completions = deduplicateCompletions(action.payload.completions || []).filter(
+        (c) => validIds.has(c.habitId)
+      );
     },
     addHabit: (state, action) => {
-      state.habits.push(normalizeHabit(action.payload));
+      const normalized = normalizeHabit(action.payload);
+      const exists = state.habits.some(
+        (h) => h.id === normalized.id || h.name.trim().toLowerCase() === normalized.name.trim().toLowerCase()
+      );
+      if (!exists) state.habits.push(normalized);
     },
     updateHabit: (state, action) => {
       const idx = state.habits.findIndex((h) => h.id === action.payload.id);
