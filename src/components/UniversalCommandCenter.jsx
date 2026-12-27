@@ -626,7 +626,7 @@ export default function UniversalCommandCenter({ compact = false, onSaveSuccess 
           case "CREATE_REMINDER": {
             const record = createReminderRecord({
               title: entities.title || "Reminder",
-              date: entities.date || new Date().toISOString().slice(0, 10),
+              date: entities.date || getToday(),
               time: entities.time || "09:00",
               notes: entities.notes || entities.title,
               repeat: "Never",

@@ -1,5 +1,6 @@
 import { parseUniversalCommand, parseNaturalDate, parseTime, parseAmount } from "./commandParserService";
 import { formatMoney } from "../utils/localeData";
+import { getRecipeForDish } from "./recipeService";
 
 /**
  * Sam Assistant Orchestrator Service
@@ -408,6 +409,40 @@ export async function processSamQuery({ message, chatHistory = [], contextData =
         };
       }
     }
+  }
+
+  // First check direct recipe request ("Give me recipe for Pasta", "Recipe for Sadya", "How to make Shawarma")
+  const recipeMatch =
+    rawText.match(/(?:give me|show me|show|get|find|what(?:'s| is))\s+(?:a\s+|the\s+)?recipe\s+(?:for|of)\s+(.+?)[?!.]*$/i) ||
+    rawText.match(/^recipe\s+(?:for|of)\s+(.+?)[?!.]*$/i) ||
+    rawText.match(/^how\s+(?:to|do i)\s+(?:make|cook)\s+(.+?)[?!.]*$/i) ||
+    rawText.match(/^ingredients\s+for\s+(.+?)[?!.]*$/i);
+  if (recipeMatch && recipeMatch[1]) {
+    const requestedDish = recipeMatch[1].trim();
+    const rec = await getRecipeForDish(requestedDish, 2, { userId: contextData.userId || null });
+    if (rec && rec.ingredients?.length > 0) {
+      const ingLines = rec.ingredients
+        .map((ing) => `• ${ing.name}${ing.quantity || ing.unit ? ` — ${[ing.quantity, ing.unit].filter(Boolean).join(" ")}` : ""}`)
+        .join("\n");
+      const stepLines = (rec.steps || []).map((st, idx) => `${idx + 1}. ${st}`).join("\n");
+      return {
+        source: rec.source || "recipe_cache",
+        replyText: `🍽️ **${rec.dishName}** (${rec.cuisine}${rec.isApprox ? " · approx" : ""})\nPrep: ${rec.prepTime} · Cook: ${rec.cookTime} · ~${rec.caloriesApprox} kcal · ${rec.difficulty} (${rec.servings} servings)\n\n**Ingredients:**\n${ingLines}${stepLines ? `\n\n**Steps:**\n${stepLines}` : ""}`,
+        intentType: "query",
+        requiresConfirmation: false,
+        confirmationPrompt: null,
+        recipe: rec,
+        actions: [],
+      };
+    }
+    return {
+      source: "recipe_cache",
+      replyText: rec?.note || `I don't have a saved recipe for "${requestedDish}" yet. Try adding it to Meal Planner or check back when connected!`,
+      intentType: "query",
+      requiresConfirmation: false,
+      confirmationPrompt: null,
+      actions: [],
+    };
   }
 
   // First check high-priority smart local prompt handlers

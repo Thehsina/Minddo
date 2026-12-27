@@ -46,9 +46,13 @@ const getDayOfWeekName = (dateObj) => {
   return map[dayNum];
 };
 
+const safeDays = (habit) => (Array.isArray(habit?.customDays) ? habit.customDays : []);
+
 const calculateStreak = (habit, completions = []) => {
-  const habitCompletions = completions.filter((c) => c.habitId === habit.id && c.completed);
-  const completionDates = new Set(habitCompletions.map((c) => c.date));
+  if (!habit?.id) return 0;
+  const list = Array.isArray(completions) ? completions : [];
+  const habitCompletions = list.filter((c) => c && c.habitId === habit.id && c.completed);
+  const completionDates = new Set(habitCompletions.map((c) => String(c.date || "").slice(0, 10)));
 
   let streak = 0;
   const today = new Date();
@@ -63,7 +67,7 @@ const calculateStreak = (habit, completions = []) => {
     let isScheduled = true;
     if (habit.frequency === "weekdays") isScheduled = dayName !== "Sat" && dayName !== "Sun";
     else if (habit.frequency === "weekends") isScheduled = dayName === "Sat" || dayName === "Sun";
-    else if (habit.frequency === "custom") isScheduled = (habit.customDays || []).includes(dayName);
+    else if (habit.frequency === "custom") isScheduled = safeDays(habit).includes(dayName);
 
     if (isScheduled) {
       if (completionDates.has(dateStr)) {
@@ -144,7 +148,7 @@ export default function HabitsPage() {
       let scheduledToday = true;
       if (habit.frequency === "weekdays") scheduledToday = todayDayName !== "Sat" && todayDayName !== "Sun";
       else if (habit.frequency === "weekends") scheduledToday = todayDayName === "Sat" || todayDayName === "Sun";
-      else if (habit.frequency === "custom") scheduledToday = (habit.customDays || []).includes(todayDayName);
+      else if (habit.frequency === "custom") scheduledToday = safeDays(habit).includes(todayDayName);
       if (scheduledToday) {
         todayTotal++;
         const doneToday = completions.some(
@@ -161,7 +165,7 @@ export default function HabitsPage() {
         let isScheduled = true;
         if (habit.frequency === "weekdays") isScheduled = dayName !== "Sat" && dayName !== "Sun";
         else if (habit.frequency === "weekends") isScheduled = dayName === "Sat" || dayName === "Sun";
-        else if (habit.frequency === "custom") isScheduled = (habit.customDays || []).includes(dayName);
+        else if (habit.frequency === "custom") isScheduled = safeDays(habit).includes(dayName);
 
         if (isScheduled) {
           totalCells++;
@@ -174,7 +178,7 @@ export default function HabitsPage() {
     });
 
     return { totalCells, completedCells, todayTotal, todayCompleted };
-  }, [activeHabits, weekDates, completions, todayStr]);
+  }, [activeHabits, weekDates, completions, todayStr, todayDayNameGlobal]);
 
   const openCreateModal = () => {
     setEditingHabit(null);
@@ -189,30 +193,32 @@ export default function HabitsPage() {
   };
 
   const openEditModal = (habit) => {
+    if (!habit) return;
     setEditingHabit(habit);
-    setName(habit.name);
-    setIcon(habit.icon || "🎯");
-    setFrequency(habit.frequency || "daily");
-    setCustomDays(habit.customDays || ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]);
-    setTarget(habit.target || "");
-    setReminderTime(habit.reminderTime || "");
+    setName(String(habit.name || ""));
+    setIcon(String(habit.icon || "🎯"));
+    setFrequency(String(habit.frequency || "daily"));
+    setCustomDays(Array.isArray(habit.customDays) ? habit.customDays : ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]);
+    setTarget(String(habit.target ?? ""));
+    setReminderTime(String(habit.reminderTime || ""));
     setShowMoreOptions(true);
     setActiveMenuHabitId(null);
     setShowAddModal(true);
   };
 
   const handleSaveHabit = () => {
-    if (!name.trim()) return;
+    const cleanName = String(name || "").trim();
+    if (!cleanName) return;
 
     const payload = {
       id: editingHabit ? editingHabit.id : undefined,
-      name: name.trim(),
-      icon,
-      frequency,
-      customDays,
-      target: target.trim(),
-      reminderTime,
-      paused: editingHabit ? editingHabit.paused : false,
+      name: cleanName,
+      icon: icon || "🎯",
+      frequency: frequency || "daily",
+      customDays: Array.isArray(customDays) ? customDays : ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
+      target: String(target ?? "").trim(),
+      reminderTime: String(reminderTime || ""),
+      paused: editingHabit ? Boolean(editingHabit.paused) : false,
     };
 
     if (editingHabit) {

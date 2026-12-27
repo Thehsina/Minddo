@@ -9,7 +9,7 @@ import {
 } from "../redux/mealsSlice";
 import { fetchGroceryFirestore, addItemFirestore } from "../redux/grocerySlice";
 import { generateWeeklyGroceryItems, parseIngredient } from "../utils/groceryHelpers";
-import { suggestIngredients } from "../services/aiIngredientService";
+import { getRecipeForDish } from "../services/recipeService";
 import {
   Utensils,
   Plus,
@@ -192,7 +192,7 @@ export default function MealPlannerPage() {
     setSuggestionError("");
 
     try {
-      const res = await suggestIngredients(cleanDish);
+      const res = await getRecipeForDish(cleanDish, 2);
 
       if (suggestionRequestIdRef.current !== reqId) {
         return;
@@ -208,9 +208,20 @@ export default function MealPlannerPage() {
 
         setIngredientsList(formatted);
         setSuggestedForMealName(cleanDish);
+        if (!notes.trim() && (res.cuisine || res.prepTime || res.caloriesApprox)) {
+          const parts = [
+            res.cuisine,
+            res.prepTime ? `Prep ${res.prepTime}` : "",
+            res.cookTime ? `Cook ${res.cookTime}` : "",
+            res.caloriesApprox ? `~${res.caloriesApprox} kcal` : "",
+          ].filter(Boolean);
+          if (parts.length > 0) setNotes(parts.join(" · "));
+        }
       } else {
         setIngredientsList([]);
-        setSuggestionError(`Unable to suggest ingredients for "${cleanDish}". Add them manually below.`);
+        setSuggestionError(
+          res?.note || `Couldn't load recipe for "${cleanDish}" right now. Tap Regenerate to retry.`
+        );
       }
     } catch (err) {
       console.error("[Meal AI UI] Failed to suggest ingredients:", err);

@@ -735,15 +735,24 @@ export const parseSingleCommand = (text = "", contextData = {}, convContext = nu
 
   const isCorrection = /(you wrong|you're wrong|you missed|already there|is there|wrong go to|you got it wrong|missed my)/i.test(lower);
 
-  // CRITICAL: Check natural task with explicit appointment/doctor/date OR bare action verb (Buy/Call/Pay/Book/Renew/Submit) BEFORE read-only query trap!
+  // CRITICAL: Check natural task with explicit appointment/doctor/date OR bare action verb (Buy/Call/Pay/Book/Renew/Submit/Read/Walk/Exercise) BEFORE read-only query trap!
+  const isRecipeRequest = /\b(recipe|how to make|how do i make|ingredients for)\b/i.test(lower);
   const isStandaloneNaturalTask =
+    !isRecipeRequest &&
     (/\b(appointment|dentist|doctor|meeting|checkup|interview|flight)\b/i.test(lower) ||
       /^(buy|call|pay|submit|renew|finish|send|book|schedule|pick\s+up|visit|clean|order)\s+/i.test(lower)) &&
     !isQuestionPattern &&
     !/(do i have|any |show |list |what)/i.test(lower);
 
   // If input is a query domain OR question pattern OR standalone date OR correction AND has NO write action verb -> LEVEL 1: QUERY (READ-ONLY)
-  if ((isQueryDomain || isQuestionPattern || isStandaloneDate || isCorrection) && !hasWriteActionVerb && !isStandaloneNaturalTask && !/\b(breakfast|lunch|dinner|snack|tonight)\b/i.test(lower)) {
+  if (
+    !isRecipeRequest &&
+    (isQueryDomain || isQuestionPattern || isStandaloneDate || isCorrection) &&
+    !hasWriteActionVerb &&
+    !isStandaloneNaturalTask &&
+    !/\b(breakfast|lunch|dinner|snack|tonight)\b/i.test(lower) &&
+    !/\b(read|walk|exercise|workout|drink)\s+\d+/i.test(lower)
+  ) {
     const { queryType, answer } = evaluateQueryIntent(trimmed, contextData);
     console.log("[CommandCenter Router]", {
       input: trimmed,
@@ -907,33 +916,51 @@ export const parseSingleCommand = (text = "", contextData = {}, convContext = nu
     };
   }
 
-  // E. HABIT (extracts target like "2L", frequency like "daily", clean Title Case name, category Health)
-  const isHabit = /(habit|walked|workout|meditated|drank.*water|drink\s+.*water|exercise|gym|read.*pages|running|run|journaled)/i.test(lower) && !isQuestionPattern;
+  // E. HABIT (clean name, extracted amount+unit target, frequency daily/weekly/weekdays/weekends, category Health/Personal)
+  const isHabit =
+    /\b(habit|walked|walk\s+\d+|workout|meditated|drank.*water|drink\s+.*water|exercise|gym|read\s+\d+\s+pages|running|run\s+\d+|journaled)\b/i.test(lower) &&
+    !isQuestionPattern &&
+    !isRecipeRequest;
   if (isHabit) {
-    const isExplicitCreate = /\b(add|create|new|start|build)\s+(?:a\s+|new\s+)?habit\b/i.test(lower);
-    const targetMatch = trimmed.match(/\b(\d+(?:\.\d+)?\s*(?:l|ml|liters?|litres?|glasses?|cups?|mins?|minutes?|hrs?|hours?|pages?|steps?|km))\b/i);
-    const target = targetMatch ? targetMatch[1].replace(/\s+/g, "").replace(/liters?|litres?/i, "L") : "";
+    const isExplicitCreate = /\b(add|create|new|start|build)\s+(?:a\s+|an\s+|new\s+)?habit\b/i.test(lower);
+    const targetMatch = trimmed.match(
+      /\b(\d+(?:\.\d+)?)\s*(l|ml|liters?|litres?|glasses?|cups?|mins?|minutes?|hrs?|hours?|pages?|steps?|km)\b/i
+    );
+    let target = "";
+    if (targetMatch) {
+      const num = targetMatch[1];
+      const rawUnit = targetMatch[2].toLowerCase();
+      if (/^(l|liter|liters|litre|litres)$/.test(rawUnit)) target = `${num}L`;
+      else if (rawUnit === "ml") target = `${num}ml`;
+      else if (/^(min|mins|minute|minutes)$/.test(rawUnit)) target = `${num} min`;
+      else if (/^(hr|hrs|hour|hours)$/.test(rawUnit)) target = `${num} hr`;
+      else target = `${num} ${rawUnit}`;
+    }
 
     let frequency = "daily";
     if (/\bweekdays?\b/i.test(lower)) frequency = "weekdays";
     else if (/\bweekends?\b/i.test(lower)) frequency = "weekends";
+    else if (/\bweekly|every\s+week|once\s+a\s+week\b/i.test(lower)) frequency = "weekly";
 
     let habitName = trimmed
-      .replace(/^(?:please\s+)?(?:add|create|new|start|build)\s+(?:a\s+|an\s+|new\s+)?habit:?\s*/i, "")
-      .replace(/\b(daily|every\s+day|everyday|weekdays?|weekends?|i|mark|complete|completed|did|today|tomorrow)\b/gi, "")
+      .replace(/^(?:please\s+)?(?:add|create|new|start|build)\s+(?:a\s+|an\s+|new\s+)?habit(?:\s+(?:to|for|of))?:?\s*/i, "")
+      .replace(/^(?:to\s+)/i, "")
       .replace(/\b\d+(?:\.\d+)?\s*(?:l|ml|liters?|litres?|glasses?|cups?|mins?|minutes?|hrs?|hours?|pages?|steps?|km)\b/gi, "")
+      .replace(/\b(?:of|daily|every\s+day|everyday|weekly|every\s+week|once\s+a\s+week|weekdays?|weekends?|i|mark|complete|completed|did|today|tomorrow)\b/gi, "")
       .replace(/\s+/g, " ")
       .trim();
 
-    if (/\bwalk(ed|ing)?\b/i.test(habitName) && !isExplicitCreate) habitName = "Walking";
-    else if (/\bworkout|gym|exercise\b/i.test(habitName) && !isExplicitCreate) habitName = "Workout";
-    else if (/\bwater\b/i.test(lower)) habitName = "Drink Water";
-    else if (/\bmeditat(e|ed|ing|ion)\b/i.test(habitName) && !isExplicitCreate) habitName = "Meditation";
+    if (/\bwater\b/i.test(lower)) habitName = "Drink Water";
+    else if (/\bwalk(ed|ing)?\b/i.test(lower) && !isExplicitCreate) habitName = "Walk";
+    else if (/\bexercise\b/i.test(lower)) habitName = "Exercise";
+    else if (/\bworkout|gym\b/i.test(lower) && !isExplicitCreate) habitName = "Workout";
+    else if (/\bread\b/i.test(lower)) habitName = "Read";
+    else if (/\bmeditat(e|ed|ing|ion)\b/i.test(lower) && !isExplicitCreate) habitName = "Meditation";
     else if (!habitName) habitName = "Daily Habit";
     else habitName = toTitleCase(habitName);
 
     const existingHabits = contextData.habits || [];
-    const matched = !isExplicitCreate && !/\b(daily|every\s+day|everyday)\b/i.test(lower) && !target
+    const matched = !isExplicitCreate && !/\b(daily|every\s+day|everyday|weekly)\b/i.test(lower) && !target
       ? existingHabits.find(
           (h) => (h.name || "").toLowerCase() === habitName.toLowerCase()
         )
@@ -943,11 +970,11 @@ export const parseSingleCommand = (text = "", contextData = {}, convContext = nu
       ? "Health"
       : "Personal";
 
-    console.log("[CommandCenter Router]", { input: trimmed, topIntent: "ACTION", entity: "HABIT", actionOrQuery: "ACTION", confidence: 0.9, finalRoute: "habitAction" });
+    console.log("[CommandCenter Router]", { input: trimmed, topIntent: "ACTION", entity: "HABIT", actionOrQuery: "ACTION", confidence: 0.92, finalRoute: "habitAction" });
     return {
       type: "habit",
       intent: "HABIT_ACTION",
-      confidence: 0.9,
+      confidence: 0.92,
       entities: {
         habitName: matched ? matched.name : habitName,
         habitId: matched ? matched.id : null,

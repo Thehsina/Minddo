@@ -14,11 +14,26 @@ export const DEMO_LOCALE_STORAGE_KEY = "tm.demo.localePrefs";
 function clearLocalSamCaches() {
   try {
     if (typeof localStorage === "undefined") return;
+    const keysToRemove = [
+      "tm.tasks",
+      "tm.habits",
+      "tm.grocery",
+      "tm.meals",
+      "tm.expenses",
+      "tm.notes",
+      "tm.reminders",
+      "tm.notifications",
+      DEMO_LOCALE_STORAGE_KEY,
+    ];
+    for (const k of keysToRemove) localStorage.removeItem(k);
     Object.keys(localStorage).forEach((k) => {
       if (k.startsWith("tm.sam_messages_")) {
         localStorage.removeItem(k);
       }
     });
+    if (typeof sessionStorage !== "undefined") {
+      sessionStorage.removeItem("minddo.reminderToast.shownKeys");
+    }
   } catch {
     // ignore storage errors
   }
@@ -92,17 +107,7 @@ export async function startSupabaseDemoSession(dispatch) {
     );
   }
 
-  try {
-    if (typeof localStorage !== "undefined") {
-      localStorage.removeItem(DEMO_LOCALE_STORAGE_KEY);
-      localStorage.removeItem(`tm.sam_messages_${data.session.user.id}`);
-    }
-    if (typeof sessionStorage !== "undefined") {
-      sessionStorage.removeItem("minddo.reminderToast.shownKeys");
-    }
-  } catch {
-    // ignore storage errors
-  }
+  clearLocalSamCaches();
   // Reset demo Sam chat cleanly on every fresh demo entry
   try {
     await supabase.from("sam_messages").delete().eq("user_id", data.session.user.id);

@@ -25,15 +25,15 @@ const DEFAULT_DEMO_HABITS = [];
 const buildDemoCompletions = () => [];
 
 const normalizeHabit = (h = {}) => ({
-  id: h.id || `habit-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-  name: h.name || "Untitled Habit",
-  icon: h.icon || "🎯",
-  frequency: h.frequency || "daily",
-  customDays: Array.isArray(h.customDays) ? h.customDays : ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
-  target: h.target || "",
-  reminderTime: h.reminderTime || "",
-  paused: Boolean(h.paused),
-  createdAt: h.createdAt || new Date().toISOString(),
+  id: h?.id || `habit-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+  name: String(h?.name ?? "Untitled Habit").trim() || "Untitled Habit",
+  icon: String(h?.icon || "🎯"),
+  frequency: String(h?.frequency || "daily"),
+  customDays: Array.isArray(h?.customDays) ? h.customDays : ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
+  target: String(h?.target ?? ""),
+  reminderTime: String(h?.reminderTime ?? ""),
+  paused: Boolean(h?.paused),
+  createdAt: h?.createdAt || new Date().toISOString(),
 });
 
 const normalizeCompletion = (c = {}) => ({

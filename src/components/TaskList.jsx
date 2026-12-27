@@ -71,8 +71,8 @@ const validateTaskFields = ({
   return errors;
 };
 
-const taskToFormState = (task) => {
-  const parsed = parseTaskDate(task.dueDate, task.timeEnabled ?? task.hasTime);
+const taskToFormState = (task, timezone = null) => {
+  const parsed = parseTaskDate(task.dueDate, task.timeEnabled ?? task.hasTime, timezone);
 
   let locationType = task.locationType || "none";
   if (!task.locationType && task.locationReminder) {
@@ -176,7 +176,7 @@ export default function TaskList({ tasks }) {
   const openInfo = async (task) => {
     setInfoErrors({});
     setSubtaskDraft("");
-    setInfoTask(taskToFormState(task));
+    setInfoTask(taskToFormState(task, timezone));
     await loadSubtasksForTask(task?.id);
   };
 
