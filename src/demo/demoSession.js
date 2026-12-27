@@ -10,6 +10,22 @@ import { setProfile, setWeeklyGroceryBudget, fetchUserProfile } from "../redux/p
 
 export const DEMO_ACTIVE_KEY = "tm.demo.active";
 export const DEMO_LOCALE_STORAGE_KEY = "tm.demo.localePrefs";
+export const DEMO_VERSION_KEY = "tm.demo.seedVersion";
+export const DEMO_SEED_VERSION = "v2026-12-27";
+
+async function clearDemoIndexedDb() {
+  try {
+    if (typeof indexedDB === "undefined" || typeof indexedDB.databases !== "function") return;
+    const dbs = await indexedDB.databases();
+    for (const db of dbs || []) {
+      if (db?.name && /demo|minddo-demo/i.test(db.name)) {
+        indexedDB.deleteDatabase(db.name);
+      }
+    }
+  } catch {
+    // ignore IndexedDB errors in private browsing
+  }
+}
 
 function clearLocalSamCaches() {
   try {
@@ -27,12 +43,15 @@ function clearLocalSamCaches() {
     ];
     for (const k of keysToRemove) localStorage.removeItem(k);
     Object.keys(localStorage).forEach((k) => {
-      if (k.startsWith("tm.sam_messages_")) {
-        localStorage.removeItem(k);
+      if (k.startsWith("tm.sam_messages_") || k.startsWith("tm.demo.")) {
+        if (k !== DEMO_ACTIVE_KEY && k !== DEMO_VERSION_KEY) {
+          localStorage.removeItem(k);
+        }
       }
     });
     if (typeof sessionStorage !== "undefined") {
       sessionStorage.removeItem("minddo.reminderToast.shownKeys");
+      sessionStorage.removeItem("tm.demo.pendingDraft");
     }
   } catch {
     // ignore storage errors
@@ -107,14 +126,34 @@ export async function startSupabaseDemoSession(dispatch) {
     );
   }
 
+  // Always reset demo namespace cleanly before loading fresh deterministic demo state
   clearLocalSamCaches();
-  // Reset demo Sam chat cleanly on every fresh demo entry
-  try {
-    await supabase.from("sam_messages").delete().eq("user_id", data.session.user.id);
-  } catch {
-    // non-fatal if table or policy differs
-  }
+  await clearDemoIndexedDb();
+  resetReduxStoreForExit(dispatch);
   setDemoActive(true);
+  try {
+    if (typeof localStorage !== "undefined") {
+      localStorage.setItem(DEMO_VERSION_KEY, DEMO_SEED_VERSION);
+    }
+  } catch {
+    // ignore
+  }
+
+  // Try server-side atomic reset RPC (clears old demo tasks/habits/meals/grocery/Sam history on Supabase)
+  try {
+    const { error: rpcErr } = await supabase.rpc("reset_demo_account");
+    if (rpcErr) {
+      // Fallback: at minimum wipe demo Sam chat history directly if RPC isn't installed yet
+      await supabase.from("sam_messages").delete().eq("user_id", data.session.user.id);
+    }
+  } catch {
+    try {
+      await supabase.from("sam_messages").delete().eq("user_id", data.session.user.id);
+    } catch {
+      // non-fatal
+    }
+  }
+
   await loadDemoDataFromSupabase(dispatch);
 
   return data.session.user;

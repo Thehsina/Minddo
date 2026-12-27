@@ -282,6 +282,7 @@ export default function UniversalCommandCenter({ compact = false, onSaveSuccess 
         role: "assistant",
         text: assistantText,
         time: assistantTime,
+        recipe: result.recipe || null,
       };
 
       setChatHistory((prev) => [...prev, assistantMsg]);
@@ -909,6 +910,99 @@ export default function UniversalCommandCenter({ compact = false, onSaveSuccess 
                   >
                     {msg.text}
                   </div>
+                  {!isUser && msg.recipe && Array.isArray(msg.recipe.ingredients) && msg.recipe.ingredients.length > 0 && (
+                    <div className="mt-2 w-full rounded-2xl border border-teal-200/80 bg-white p-3.5 text-xs shadow-xs space-y-2.5 dark:border-teal-800/60 dark:bg-[#121215]">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="font-extrabold text-sm text-slate-900 dark:text-white">
+                            {msg.recipe.dishName}
+                          </span>
+                          <span className="rounded-md bg-teal-50 px-2 py-0.5 text-[10px] font-bold text-teal-800 dark:bg-teal-900/40 dark:text-teal-200">
+                            {msg.recipe.cuisine}
+                          </span>
+                          {msg.recipe.isApprox && (
+                            <span className="rounded-md bg-amber-50 px-1.5 py-0.5 text-[10px] font-bold text-amber-800 dark:bg-amber-900/40 dark:text-amber-200">
+                              approx
+                            </span>
+                          )}
+                        </div>
+                        <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                          {msg.recipe.servings} servings · ~{msg.recipe.caloriesApprox} kcal
+                        </span>
+                      </div>
+
+                      <div className="flex flex-wrap gap-3 text-[11px] text-slate-600 dark:text-slate-300">
+                        <span>Prep: <strong>{msg.recipe.prepTime}</strong></span>
+                        <span>Cook: <strong>{msg.recipe.cookTime}</strong></span>
+                        <span>Difficulty: <strong>{msg.recipe.difficulty}</strong></span>
+                      </div>
+
+                      <div>
+                        <div className="font-bold text-slate-900 dark:text-white mb-1">
+                          Ingredients ({msg.recipe.ingredients.length})
+                        </div>
+                        <ul className="list-disc pl-4 space-y-0.5 text-slate-700 dark:text-slate-200">
+                          {msg.recipe.ingredients.map((ing, iIdx) => (
+                            <li key={iIdx}>
+                              {ing.name}
+                              {ing.quantity || ing.unit ? ` — ${[ing.quantity, ing.unit].filter(Boolean).join(" ")}` : ""}
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+
+                      {msg.recipe.steps?.length > 0 && (
+                        <div>
+                          <div className="font-bold text-slate-900 dark:text-white mb-1">Steps</div>
+                          <ol className="list-decimal pl-4 space-y-1 text-slate-700 dark:text-slate-200">
+                            {msg.recipe.steps.map((st, sIdx) => (
+                              <li key={sIdx}>{st}</li>
+                            ))}
+                          </ol>
+                        </div>
+                      )}
+
+                      <div className="flex flex-wrap gap-2 pt-1 border-t border-slate-100 dark:border-slate-800">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const todayStr = getToday();
+                            const key = msg.recipe.dishName.toLowerCase();
+                            setRecipePreviews((prev) => ({ ...prev, [key]: msg.recipe }));
+                            setExpandedRecipeKey(key);
+                            setParsedResults([
+                              {
+                                type: "meal",
+                                actionType: "CREATE_MEAL",
+                                entities: {
+                                  mealName: msg.recipe.dishName,
+                                  mealType: "dinner",
+                                  dateStr: todayStr,
+                                  day: getWeekdayName(todayStr),
+                                  servings: msg.recipe.servings || 2,
+                                  ingredients: msg.recipe.ingredients || [],
+                                },
+                                overwriteChoice: "ask",
+                                allowDuplicate: false,
+                              },
+                            ]);
+                          }}
+                          className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[#703ceb] px-3 py-1.5 text-[11px] font-bold text-white hover:bg-[#5f2fd0] cursor-pointer"
+                        >
+                          <Utensils className="h-3.5 w-3.5" />
+                          Add to Meal Planner
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleAddRecipeIngredientsToGrocery(msg.recipe)}
+                          className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-teal-600 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-teal-700 cursor-pointer"
+                        >
+                          <ShoppingCart className="h-3.5 w-3.5" />
+                          Add ingredients to Grocery
+                        </button>
+                      </div>
+                    </div>
+                  )}
                   <span className="mt-1 text-[10px] text-slate-400 px-1 font-medium">{msg.time}</span>
                 </div>
               </div>

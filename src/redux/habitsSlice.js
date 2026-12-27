@@ -30,7 +30,7 @@ const normalizeHabit = (h = {}) => ({
   icon: String(h?.icon || "🎯"),
   frequency: String(h?.frequency || "daily"),
   customDays: Array.isArray(h?.customDays) ? h.customDays : ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
-  target: String(h?.target ?? ""),
+  target: String(h?.target ?? h?.targetValue ?? h?.goal ?? "").trim(),
   reminderTime: String(h?.reminderTime ?? ""),
   paused: Boolean(h?.paused),
   createdAt: h?.createdAt || new Date().toISOString(),

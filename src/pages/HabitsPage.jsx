@@ -381,12 +381,19 @@ export default function HabitsPage() {
                           <div className="flex items-center justify-between gap-2">
                             <div className="flex items-center gap-2 min-w-0">
                               <span className="text-sm shrink-0">{habit.icon || "🎯"}</span>
-                              <span
-                                onClick={() => openEditModal(habit)}
-                                className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white whitespace-normal leading-snug cursor-pointer hover:text-[#703ceb] dark:hover:text-[#c5aefa] transition"
-                              >
-                                {habit.name}
-                              </span>
+                              <div className="min-w-0">
+                                <span
+                                  onClick={() => openEditModal(habit)}
+                                  className="block text-xs sm:text-sm font-bold text-slate-900 dark:text-white whitespace-normal leading-snug cursor-pointer hover:text-[#703ceb] dark:hover:text-[#c5aefa] transition"
+                                >
+                                  {habit.name}
+                                </span>
+                                {(habit.target || habit.frequency) && (
+                                  <span className="block text-[11px] font-medium text-slate-600 dark:text-slate-300 leading-tight mt-0.5">
+                                    {[habit.target, habit.frequency].filter(Boolean).join(" · ")}
+                                  </span>
+                                )}
+                              </div>
                               {streak > 0 && (
                                 <span className="inline-flex items-center gap-0.5 text-[9px] font-extrabold text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-500/10 px-1.5 py-0.5 rounded-md shrink-0">
                                   🔥 {streak}d
@@ -505,12 +512,19 @@ export default function HabitsPage() {
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-1.5 min-w-0">
                         <span className="text-sm shrink-0">{habit.icon || "🎯"}</span>
-                        <span
-                          onClick={() => openEditModal(habit)}
-                          className="text-xs font-bold text-slate-900 dark:text-white truncate cursor-pointer hover:text-indigo-600"
-                        >
-                          {habit.name}
-                        </span>
+                        <div className="min-w-0">
+                          <span
+                            onClick={() => openEditModal(habit)}
+                            className="block text-xs font-bold text-slate-900 dark:text-white truncate cursor-pointer hover:text-indigo-600"
+                          >
+                            {habit.name}
+                          </span>
+                          {(habit.target || habit.frequency) && (
+                            <span className="block text-[10px] font-medium text-slate-600 dark:text-slate-300 truncate">
+                              {[habit.target, habit.frequency].filter(Boolean).join(" · ")}
+                            </span>
+                          )}
+                        </div>
                         {streak > 0 && (
                           <span className="inline-flex items-center gap-0.5 text-[9px] font-extrabold text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-500/10 px-1 py-0.5 rounded-md shrink-0">
                             🔥 {streak}d
@@ -590,8 +604,11 @@ export default function HabitsPage() {
               <span>
                 Today:{" "}
                 <strong className="text-[#703ceb] dark:text-[#c5aefa]">
-                  {weeklyProgress.todayCompleted} / {weeklyProgress.todayTotal}
+                  {weeklyProgress.todayCompleted} / {weeklyProgress.todayTotal} scheduled
                 </strong>
+                <span className="text-slate-600 dark:text-slate-300 ml-1.5">
+                  · {activeHabits.length} active total
+                </span>
               </span>
               <span title="Sum of scheduled days across each active habit (daily = 7, weekdays = 5, custom = selected days)">
                 Scheduled this week:{" "}

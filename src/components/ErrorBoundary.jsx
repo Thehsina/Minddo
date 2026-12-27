@@ -14,6 +14,10 @@ export default class ErrorBoundary extends React.Component {
     console.error("ErrorBoundary caught an error:", error, errorInfo);
   }
 
+  handleRetry = () => {
+    this.setState({ hasError: false, error: null });
+  };
+
   handleReload = () => {
     window.location.href = "/";
   };
@@ -27,16 +31,25 @@ export default class ErrorBoundary extends React.Component {
               !
             </div>
             <h1 className="text-xl font-bold text-slate-900 dark:text-white">Something went wrong</h1>
-            <p className="mt-2 text-xs sm:text-sm text-slate-500 dark:text-slate-400">
-              An unexpected display issue occurred. Don't worry, your data is safe.
+            <p className="mt-2 text-xs sm:text-sm text-slate-600 dark:text-slate-300">
+              An unexpected display issue occurred. Your saved data is safe.
             </p>
-            <button
-              type="button"
-              onClick={this.handleReload}
-              className="mt-6 w-full rounded-2xl bg-indigo-600 py-3 text-sm font-bold text-white shadow-md transition hover:bg-indigo-700 active:scale-95"
-            >
-              Reload Application
-            </button>
+            <div className="mt-6 flex flex-col gap-2 sm:flex-row">
+              <button
+                type="button"
+                onClick={this.handleRetry}
+                className="flex-1 rounded-2xl bg-[#703ceb] py-3 text-sm font-bold text-white shadow-md transition hover:bg-[#5f2fd0] active:scale-95 cursor-pointer"
+              >
+                Try Again
+              </button>
+              <button
+                type="button"
+                onClick={this.handleReload}
+                className="flex-1 rounded-2xl border border-slate-200 bg-slate-50 py-3 text-sm font-bold text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:bg-[#1f1f28] dark:text-slate-200 cursor-pointer"
+              >
+                Reload App
+              </button>
+            </div>
           </div>
         </div>
       );

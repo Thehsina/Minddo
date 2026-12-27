@@ -208,6 +208,7 @@ export default function MealPlannerPage() {
 
         setIngredientsList(formatted);
         setSuggestedForMealName(cleanDish);
+        setSuggestionError("");
         if (!notes.trim() && (res.cuisine || res.prepTime || res.caloriesApprox)) {
           const parts = [
             res.cuisine,
@@ -1036,8 +1037,8 @@ export default function MealPlannerPage() {
                   </div>
                 )}
 
-                {/* Error state */}
-                {suggestionError && !isSuggesting && (
+                {/* Error state — strictly shown ONLY when empty and not loading */}
+                {suggestionError && !isSuggesting && ingredientsList.length === 0 && (
                   <div className="rounded-xl border border-rose-100 bg-rose-50/50 dark:border-rose-900/40 dark:bg-rose-950/20 p-2 text-xs font-semibold text-rose-600 dark:text-rose-400 flex items-center justify-between">
                     <span>{suggestionError}</span>
                     <button

@@ -297,9 +297,11 @@ export default function TaskList({ tasks }) {
   };
 
   const renderTaskRow = (task) => {
-    const taskSubtasks = subtasksByTask[task.id] || [];
-    const completedSubtasks = taskSubtasks.filter((subtask) => subtask.completed).length;
-    const priorityText = (task.priority || "None");
+    if (!task || typeof task !== "object") return null;
+    const rawSubtasks = subtasksByTask[task.id];
+    const taskSubtasks = Array.isArray(rawSubtasks) ? rawSubtasks : [];
+    const completedSubtasks = taskSubtasks.filter((subtask) => Boolean(subtask?.completed)).length;
+    const priorityText = String(task.priority || "None");
     const priorityBadge =
       priorityText.toLowerCase() === "high"
         ? "bg-rose-100 text-rose-800 dark:bg-rose-500/20 dark:text-rose-300"
