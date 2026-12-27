@@ -92,6 +92,13 @@ export default function DashboardPage() {
 
   // Deduplicate active habits cleanly
   const activeHabitsList = (habits || []).filter((h) => h && h.archived !== true && !h.paused);
+  const todayDayShort = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][new Date().getDay()];
+  const todaysHabits = activeHabitsList.filter((h) => {
+    if (h.frequency === "weekdays") return todayDayShort !== "Sat" && todayDayShort !== "Sun";
+    if (h.frequency === "weekends") return todayDayShort === "Sat" || todayDayShort === "Sun";
+    if (h.frequency === "custom") return Array.isArray(h.customDays) ? h.customDays.includes(todayDayShort) : true;
+    return true;
+  });
 
   const isTaskOverdue = (task) => {
     if (!task || task.completed || !task.dueDate) return false;
@@ -110,24 +117,28 @@ export default function DashboardPage() {
     return false;
   };
 
-  // Real accurate counts
+  // Real accurate counts strictly matching TasksPage state.tasks
   const total = tasks.length;
   const completed = tasks.filter((t) => t.completed).length;
   const active = tasks.filter((t) => !t.completed).length;
 
+  // Today's Tasks = strictly tasks due today (including completed today, shown with done style)
+  const todayTasks = tasks
+    .filter((t) => t.dueDate && isSameCalendarDate(t.dueDate, todayStr))
+    .sort((a, b) => Number(Boolean(a.completed)) - Number(Boolean(b.completed)));
+
+  // Priority Tasks = active High-priority tasks NOT already in Today's Tasks (zero duplication!)
+  const todayIds = new Set(todayTasks.map((t) => t.id));
   const highPriorityActive = tasks
-    .filter((t) => !t.completed && (t.priority || "").toLowerCase() === "high")
+    .filter((t) => !t.completed && (t.priority || "").toLowerCase() === "high" && !todayIds.has(t.id))
     .sort((a, b) => new Date(a.dueDate || 0) - new Date(b.dueDate || 0));
 
-  const highPriority = highPriorityActive.length;
+  // Total High KPI counts ALL active high-priority tasks (matching Tasks page High filter!)
+  const highPriority = tasks.filter(
+    (t) => !t.completed && (t.priority || "").toLowerCase() === "high"
+  ).length;
   const overdueTasks = tasks.filter(isTaskOverdue);
   const overdue = overdueTasks.length;
-
-  // Today's Tasks includes tasks due today + overdue active tasks so users never miss urgent items
-  const dueTodayTasks = tasks.filter(
-    (t) => !t.completed && t.dueDate && isSameCalendarDate(t.dueDate, todayStr) && !isTaskOverdue(t)
-  );
-  const todayTasks = [...overdueTasks, ...dueTodayTasks];
 
   const handleToggleTask = (task) => {
     if (!task.completed) {
@@ -169,7 +180,7 @@ export default function DashboardPage() {
   return (
     <PullToRefresh
       onRefresh={loadAllData}
-      className="animate-fade-in-up lg:h-full w-full flex flex-col justify-between gap-2.5 sm:gap-3 lg:overflow-hidden"
+      className="animate-fade-in-up w-full flex flex-col gap-3 sm:gap-4 pb-6"
     >
       {/* Top Header Row */}
       <div className="shrink-0 flex items-center justify-between gap-2 w-full">
@@ -186,10 +197,11 @@ export default function DashboardPage() {
             type="button"
             onClick={() => setShowWeeklyReset(true)}
             title="Weekly Reset Review"
-            aria-label="Open Weekly Reset Review"
-            className="flex h-10 w-10 sm:h-9 sm:w-9 items-center justify-center rounded-full border border-[#703ceb]/40 bg-[#703ceb]/10 hover:bg-[#703ceb]/20 text-[#703ceb] dark:text-[#b794ff] transition shadow-xs cursor-pointer active:scale-95 shrink-0"
+            aria-label="Weekly Reset Review"
+            className="flex h-10 sm:h-9 items-center gap-1.5 rounded-full border border-[#703ceb]/40 bg-[#703ceb]/10 hover:bg-[#703ceb]/20 px-2.5 sm:px-3 text-[#703ceb] dark:text-[#d0bdfb] transition shadow-xs cursor-pointer active:scale-95 shrink-0"
           >
-            <Sparkles className="w-4 h-4" aria-hidden="true" />
+            <Sparkles className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span className="hidden sm:inline text-xs font-bold whitespace-nowrap">Weekly Reset</span>
           </button>
           <div className="hidden sm:flex items-center gap-1.5 rounded-full border border-slate-200 dark:border-slate-700 bg-white/95 dark:bg-[#16161d] px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 shadow-xs shrink-0 whitespace-nowrap">
             <span className="h-2 w-2 rounded-full bg-emerald-500 shrink-0" aria-hidden="true" />
@@ -248,27 +260,27 @@ export default function DashboardPage() {
         })}
       </div>
 
-      {/* Main Tasks Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 sm:gap-3 lg:flex-1 lg:min-h-0 lg:overflow-hidden">
+      {/* Main Tasks Grid: Natural card heights (no wasted blank space below rows) */}
+      <div className="grid grid-cols-1 md:grid-cols-2 items-start gap-3 sm:gap-4">
         {/* Today's Tasks Column */}
-        <div className="bento-card !p-3 sm:!p-4 flex flex-col lg:h-full lg:min-h-0 lg:overflow-hidden">
-          <div className="flex items-center justify-between mb-2 shrink-0">
+        <div className="bento-card !p-3 sm:!p-4 flex flex-col">
+          <div className="flex items-center justify-between mb-2.5 shrink-0">
             <h2 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
               <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" aria-hidden="true" />
               Today&apos;s Tasks
-              <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-                ({todayTasks.length})
+              <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+                ({todayTasks.filter((t) => !t.completed).length} left · {todayTasks.length} total)
               </span>
             </h2>
             <Link
               to="/tasks"
-              className="text-xs font-bold text-[#703ceb] dark:text-[#b794ff] flex items-center gap-1 hover:underline min-h-[36px] px-1"
+              className="text-xs font-bold text-[#703ceb] dark:text-[#c5aefa] flex items-center gap-1 hover:underline min-h-[36px] px-1 shrink-0"
             >
               View all <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
             </Link>
           </div>
 
-          <div className="space-y-1.5 lg:flex-1 lg:min-h-0 lg:overflow-y-auto pr-0.5">
+          <div className="space-y-1.5 max-h-[340px] overflow-y-auto pr-0.5">
             {todayTasks.length === 0 ? (
               active > 0 || overdue > 0 ? (
                 <EmptyState
@@ -276,8 +288,8 @@ export default function DashboardPage() {
                   title={`You have ${active} active task${active === 1 ? "" : "s"}`}
                   description={
                     overdue > 0
-                      ? `${overdue} overdue task${overdue === 1 ? "" : "s"} need attention. Nothing else is strictly due today.`
-                      : "No tasks are strictly due today, but you have upcoming active tasks to review."
+                      ? `${overdue} overdue task${overdue === 1 ? "" : "s"} need attention. Nothing is due today.`
+                      : "Nothing is strictly due today, but you have upcoming active tasks."
                   }
                   actionLabel="View active tasks"
                   onAction={() => navigate("/tasks", { state: { presetFilter: overdue > 0 ? "overdue" : "active" } })}
@@ -300,7 +312,9 @@ export default function DashboardPage() {
                   <div
                     key={task.id}
                     className={`flex items-center justify-between rounded-xl border p-2.5 min-h-[48px] transition-all ${
-                      taskOverdue
+                      task.completed
+                        ? "border-slate-200/70 bg-slate-50/50 dark:border-slate-800/60 dark:bg-[#17171f]/60"
+                        : taskOverdue
                         ? "border-orange-300/80 bg-orange-50/70 dark:border-orange-500/30 dark:bg-orange-950/20"
                         : "border-slate-200/80 dark:border-slate-800/80 bg-slate-50/80 dark:bg-[#1a1a22]"
                     }`}
@@ -312,15 +326,25 @@ export default function DashboardPage() {
                         className={`flex h-9 w-9 -ml-1.5 shrink-0 items-center justify-center rounded-full transition cursor-pointer ${
                           popId === task.id ? "animate-check-pop" : ""
                         }`}
-                        aria-label={`Mark ${task.title} complete`}
+                        aria-label={task.completed ? `Mark ${task.title} incomplete` : `Mark ${task.title} complete`}
                       >
-                        <Circle className="h-5 w-5 text-slate-400 hover:text-[#703ceb]" />
+                        {task.completed ? (
+                          <CheckCircle2 className="h-5 w-5 text-emerald-600 dark:text-emerald-400" />
+                        ) : (
+                          <Circle className="h-5 w-5 text-slate-400 hover:text-[#703ceb]" />
+                        )}
                       </button>
                       <div className="min-w-0 flex-1">
-                        <span className="block text-xs sm:text-sm font-semibold truncate text-slate-900 dark:text-white">
+                        <span
+                          className={`block text-xs sm:text-sm font-semibold truncate ${
+                            task.completed
+                              ? "text-slate-500 line-through dark:text-slate-400"
+                              : "text-slate-900 dark:text-white"
+                          }`}
+                        >
                           {task.title}
                         </span>
-                        {taskOverdue && (
+                        {!task.completed && taskOverdue && (
                           <span className="inline-flex items-center gap-1 text-[10px] font-bold text-orange-700 dark:text-orange-300">
                             <Clock className="h-3 w-3" aria-hidden="true" />
                             Overdue
@@ -329,11 +353,13 @@ export default function DashboardPage() {
                       </div>
                     </div>
                     <span
-                      className={`text-[10px] sm:text-xs font-bold px-2 py-0.5 rounded-lg shrink-0 ml-2 ${getPriorityBadgeClass(
-                        task.priority
-                      )}`}
+                      className={`text-[10px] sm:text-xs font-bold px-2 py-0.5 rounded-lg shrink-0 ml-2 ${
+                        task.completed
+                          ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300"
+                          : getPriorityBadgeClass(task.priority)
+                      }`}
                     >
-                      {task.priority || "Normal"}
+                      {task.completed ? "Done" : task.priority || "Normal"}
                     </span>
                   </div>
                 );
@@ -342,25 +368,25 @@ export default function DashboardPage() {
           </div>
         </div>
 
-        {/* Priority Tasks Column */}
-        <div className="bento-card !p-3 sm:!p-4 flex flex-col lg:h-full lg:min-h-0 lg:overflow-hidden">
-          <div className="flex items-center justify-between mb-2 shrink-0">
+        {/* Priority Tasks Column (High priority NOT due today — zero duplication!) */}
+        <div className="bento-card !p-3 sm:!p-4 flex flex-col">
+          <div className="flex items-center justify-between mb-2.5 shrink-0">
             <h2 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
               <AlertCircle className="w-4 h-4 text-rose-500 shrink-0" aria-hidden="true" />
-              Priority Tasks
-              <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+              Other High Priority
+              <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">
                 ({highPriorityActive.length})
               </span>
             </h2>
             <Link
               to="/tasks"
-              className="text-xs font-bold text-[#703ceb] dark:text-[#b794ff] flex items-center gap-1 hover:underline min-h-[36px] px-1"
+              className="text-xs font-bold text-[#703ceb] dark:text-[#c5aefa] flex items-center gap-1 hover:underline min-h-[36px] px-1 shrink-0"
             >
               View all <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
             </Link>
           </div>
 
-          <div className="space-y-1.5 lg:flex-1 lg:min-h-0 lg:overflow-y-auto pr-0.5">
+          <div className="space-y-1.5 max-h-[340px] overflow-y-auto pr-0.5">
             {highPriorityActive.length === 0 ? (
               <EmptyState
                 icon={AlertCircle}
@@ -405,22 +431,22 @@ export default function DashboardPage() {
       {/* Today's Habits Overview */}
       <div className="bento-card !p-3 shrink-0 flex flex-col rounded-2xl">
         <div className="flex items-center justify-between mb-2 shrink-0">
-          <span className="text-xs font-extrabold uppercase tracking-wider text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
+          <span className="text-xs font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-200 flex items-center gap-1.5">
             <Flame className="w-4 h-4 text-amber-500" aria-hidden="true" />
-            Today&apos;s Habits
+            Today&apos;s Habits ({todaysHabits.filter((h) => (completions || []).some((c) => c.habitId === h.id && c.date === todayStr && c.completed)).length}/{todaysHabits.length})
           </span>
           <Link
             to="/habits"
-            className="text-xs font-bold text-[#703ceb] dark:text-[#b794ff] hover:underline flex items-center gap-1 min-h-[32px] px-1"
+            className="text-xs font-bold text-[#703ceb] dark:text-[#c5aefa] hover:underline flex items-center gap-1 min-h-[32px] px-1"
           >
             View all <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
           </Link>
         </div>
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2 text-xs">
-          {activeHabitsList.length === 0 ? (
-            <div className="col-span-2 sm:col-span-3 md:col-span-6 flex items-center justify-between rounded-xl border border-dashed border-slate-300 dark:border-slate-700 bg-slate-50/70 dark:bg-[#1a1a22] p-3">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2 text-xs">
+          {todaysHabits.length === 0 ? (
+            <div className="col-span-2 sm:col-span-3 lg:col-span-4 flex items-center justify-between rounded-xl border border-dashed border-slate-300 dark:border-slate-700 bg-slate-50/70 dark:bg-[#1a1a22] p-3">
               <span className="text-xs font-medium text-slate-600 dark:text-slate-300">
-                No habits yet. Build a daily streak!
+                No habits scheduled today. Build a daily streak!
               </span>
               <Link
                 to="/habits"
@@ -430,7 +456,7 @@ export default function DashboardPage() {
               </Link>
             </div>
           ) : (
-            activeHabitsList.slice(0, 6).map((h) => {
+            todaysHabits.map((h) => {
               const isDone = (completions || []).some(
                 (c) => c.habitId === h.id && c.date === todayStr && c.completed
               );

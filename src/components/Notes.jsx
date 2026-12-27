@@ -50,13 +50,15 @@ export default function Notes() {
     return () => window.removeEventListener("minddo:quick-add-note", onQuickAdd);
   }, []);
 
-  const filteredNotes = (notes || []).filter((note) => {
-    if (!search.trim()) return true;
-    const query = search.toLowerCase();
-    const heading = (note.heading || "").toLowerCase();
-    const description = (note.description || note.text || "").toLowerCase();
-    return heading.includes(query) || description.includes(query);
-  });
+  const filteredNotes = [...(notes || [])]
+    .filter((note) => {
+      if (!search.trim()) return true;
+      const query = search.toLowerCase();
+      const heading = (note.heading || "").toLowerCase();
+      const description = (note.description || note.text || "").toLowerCase();
+      return heading.includes(query) || description.includes(query);
+    })
+    .sort((a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime());
 
   useEffect(() => {
     dispatch(fetchNotesFirestore());

@@ -522,7 +522,17 @@
 /* Ensure dark-mode purple theme contrast is crisp */
 .dark .bento-card {
   background-color: #14141a;
-  border-color: rgba(140, 86, 242, 0.16);
+  border-color: rgba(140, 86, 242, 0.18);
+}
+
+/* Boost pale grey muted text globally to meet 4.5:1+ contrast */
+.text-slate-400 {
+  color: #475569;
+}
+
+.dark .text-slate-400,
+.dark .text-slate-500 {
+  color: #cbd5e1;
 }
 
 /* Larger readable muted text floor on mobile */

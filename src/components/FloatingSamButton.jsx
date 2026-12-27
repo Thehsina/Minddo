@@ -80,7 +80,7 @@ export default function FloatingSamButton() {
 
   return (
     <div
-      className="fixed left-3.5 bottom-[calc(4.6rem+env(safe-area-inset-bottom))] lg:left-auto lg:right-6 lg:bottom-6 z-40 flex flex-col items-start lg:items-end pointer-events-none"
+      className="fixed left-4 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] lg:left-auto lg:right-6 lg:bottom-6 z-[45] flex flex-col items-start lg:items-end pointer-events-none"
       aria-label="Sam AI Assistant"
     >
       {/* Compact Dismissible Suggestion Bubble */}
@@ -110,11 +110,11 @@ export default function FloatingSamButton() {
         </div>
       )}
 
-      {/* Smaller circular FAB on mobile, positioned opposite the primary "+" FAB */}
+      {/* Smaller circular FAB on mobile, fully visible with safe margin */}
       <button
         type="button"
         onClick={handleOpenChat}
-        className="pointer-events-auto relative flex h-12 w-12 lg:h-14 lg:w-14 items-center justify-center rounded-full bg-[#703ceb] hover:bg-[#5f2fd0] shadow-lg shadow-[#703ceb]/35 ring-2 ring-white dark:ring-[#121216] hover:scale-105 active:scale-95 transition-all duration-200 cursor-pointer focus:outline-none focus:ring-4 focus:ring-[#703ceb]/40 overflow-hidden"
+        className="pointer-events-auto relative flex h-12 w-12 lg:h-14 lg:w-14 items-center justify-center rounded-full bg-[#703ceb] hover:bg-[#5f2fd0] shadow-lg shadow-[#703ceb]/35 ring-2 ring-white dark:ring-[#1c1c28] hover:scale-105 active:scale-95 transition-all duration-200 cursor-pointer focus:outline-none focus:ring-4 focus:ring-[#703ceb]/40 overflow-hidden shrink-0"
         title="Ask Sam AI"
         aria-label="Open Sam AI chat"
       >

@@ -29,6 +29,7 @@ const ProfilePage = lazy(() => import("./pages/ProfilePage"));
 const BrainDumpPage = lazy(() => import("./pages/BrainDumpPage"));
 const PrivacyPolicy = lazy(() => import("./pages/PrivacyPolicy"));
 const DeleteAccountPage = lazy(() => import("./pages/DeleteAccountPage"));
+const ResetPasswordPage = lazy(() => import("./pages/ResetPasswordPage"));
 
 function RouteFallback() {
   return (
@@ -130,7 +131,13 @@ function AppContent() {
           // ignore
         }
 
-        if (pathname === "/privacy" || pathname === "/delete-account" || pathname === "/splash" || pathname === "/demo") {
+        if (
+          pathname === "/privacy" ||
+          pathname === "/delete-account" ||
+          pathname === "/reset-password" ||
+          pathname === "/splash" ||
+          pathname === "/demo"
+        ) {
           hideSplash();
         } else if (resolvedUser) {
           if (publicAuthPaths.includes(pathname)) {
@@ -167,6 +174,7 @@ function AppContent() {
           <Route path="/signin" element={<LoginPage />} />
           <Route path="/signup" element={<LoginPage />} />
           <Route path="/demo" element={<DemoRouteLauncher />} />
+          <Route path="/reset-password" element={<ResetPasswordPage />} />
           <Route path="/privacy" element={<PrivacyPolicy />} />
           <Route path="/delete-account" element={<DeleteAccountPage />} />
           <Route path="/splash" element={<MinddoSplashScreen />} />

@@ -199,7 +199,7 @@ export default function SettingsPage() {
   };
 
   return (
-    <div className="min-h-full lg:h-full flex flex-col justify-start gap-3 max-w-3xl mx-auto w-full lg:overflow-y-auto pb-6">
+    <div className="w-full max-w-5xl mx-auto flex flex-col gap-3 sm:gap-4 pb-8">
       {/* Compact Top Header */}
       <div className="shrink-0 flex items-center justify-between gap-3 pb-1 border-b border-slate-200/60 dark:border-slate-800/60">
         <div className="flex items-center gap-2 sm:gap-2.5">
@@ -222,8 +222,8 @@ export default function SettingsPage() {
         </div>
       </div>
 
-      {/* Main Settings Bento Area */}
-      <div className="flex flex-col gap-2 sm:gap-2.5 flex-1 min-h-0 justify-start">
+      {/* Main Settings Bento Area: crisp balanced 2-column desktop layout */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 items-start gap-3 sm:gap-4">
         {/* Row 1: Appearance & Security (2 equal columns on mobile and desktop) */}
         <div className="grid grid-cols-2 gap-2 sm:gap-2.5 shrink-0">
           {/* Tile 1: Dark Mode */}
@@ -486,17 +486,18 @@ export default function SettingsPage() {
 
       <nav
         aria-label="Policies"
-        className="flex shrink-0 items-center justify-center gap-4 py-1 text-[11px] sm:text-xs"
+        className="flex shrink-0 items-center justify-center gap-5 rounded-2xl border border-slate-200/80 bg-white/80 py-2.5 px-4 text-xs sm:text-sm dark:border-slate-800 dark:bg-[#14141a]"
       >
         <Link
           to="/privacy"
-          className="font-medium text-slate-500 transition-colors hover:text-indigo-600 hover:underline dark:text-slate-400 dark:hover:text-indigo-400"
+          className="font-semibold text-slate-700 transition-colors hover:text-[#703ceb] hover:underline dark:text-slate-200 dark:hover:text-[#c5aefa] py-1"
         >
           Privacy Policy
         </Link>
+        <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">·</span>
         <Link
           to="/delete-account"
-          className="font-medium text-slate-500 transition-colors hover:text-indigo-600 hover:underline dark:text-slate-400 dark:hover:text-indigo-400"
+          className="font-semibold text-rose-700 transition-colors hover:text-rose-600 hover:underline dark:text-rose-300 dark:hover:text-rose-200 py-1"
         >
           Delete Account
         </Link>

@@ -77,38 +77,44 @@ function SimpleMoneyTrendChart({ monthTransactions, currentYear, currentMonth })
 
   return (
     <div className="space-y-1.5">
-      <div className="flex items-end justify-between gap-2 h-20 pt-1">
+      <div className="flex items-end justify-between gap-2 h-24 pt-1 border-b border-slate-200/80 dark:border-slate-700/80 pb-1">
         {weeklyData.map((w, idx) => {
-          const incHeight = Math.max(4, Math.round((w.income / maxVal) * 75));
-          const expHeight = Math.max(4, Math.round((w.expense / maxVal) * 75));
+          // Zero values must render NO bar (never misleading fake 4% bars)
+          const incHeight = w.income > 0 ? Math.max(6, Math.round((w.income / maxVal) * 100)) : 0;
+          const expHeight = w.expense > 0 ? Math.max(6, Math.round((w.expense / maxVal) * 100)) : 0;
 
           return (
             <div key={idx} className="flex-1 flex flex-col items-center gap-1">
               <div className="flex items-end gap-1.5 h-16 w-full justify-center">
-                {/* Income Bar */}
-                <div
-                  className="w-2 sm:w-2.5 rounded-t-sm bg-emerald-500 transition-all duration-500"
-                  style={{ height: `${incHeight}%` }}
-                  title={`Income: AED ${w.income.toLocaleString()}`}
-                />
-                {/* Expense Bar */}
-                <div
-                  className="w-2 sm:w-2.5 rounded-t-sm bg-slate-700 dark:bg-slate-400 transition-all duration-500"
-                  style={{ height: `${expHeight}%` }}
-                  title={`Expense: AED ${w.expense.toLocaleString()}`}
-                />
+                {incHeight > 0 && (
+                  <div
+                    className="w-2.5 sm:w-3 rounded-t-sm bg-emerald-600 dark:bg-emerald-500 transition-all duration-500"
+                    style={{ height: `${incHeight}%` }}
+                    title={`Income: AED ${w.income.toLocaleString()}`}
+                  />
+                )}
+                {expHeight > 0 && (
+                  <div
+                    className="w-2.5 sm:w-3 rounded-t-sm bg-[#703ceb] dark:bg-[#a782f7] transition-all duration-500"
+                    style={{ height: `${expHeight}%` }}
+                    title={`Expense: AED ${w.expense.toLocaleString()}`}
+                  />
+                )}
+                {incHeight === 0 && expHeight === 0 && (
+                  <span className="h-px w-5 bg-slate-300 dark:bg-slate-700" aria-hidden="true" />
+                )}
               </div>
-              <span className="text-[10px] font-bold text-slate-400 leading-none">{w.label}</span>
+              <span className="text-[11px] font-bold text-slate-600 dark:text-slate-300 leading-none">{w.label}</span>
             </div>
           );
         })}
       </div>
-      <div className="flex items-center justify-center gap-4 text-[10px] font-semibold text-slate-500 pt-0.5">
-        <span className="flex items-center gap-1">
-          <span className="h-1.5 w-1.5 rounded-xs bg-emerald-500" /> Income
+      <div className="flex items-center justify-center gap-5 text-[11px] font-semibold text-slate-700 dark:text-slate-200 pt-0.5">
+        <span className="flex items-center gap-1.5">
+          <span className="h-2 w-2 rounded-xs bg-emerald-600 dark:bg-emerald-500" /> Income
         </span>
-        <span className="flex items-center gap-1">
-          <span className="h-1.5 w-1.5 rounded-xs bg-slate-700 dark:bg-slate-400" /> Expenses
+        <span className="flex items-center gap-1.5">
+          <span className="h-2 w-2 rounded-xs bg-[#703ceb] dark:bg-[#a782f7]" /> Expenses
         </span>
       </div>
     </div>

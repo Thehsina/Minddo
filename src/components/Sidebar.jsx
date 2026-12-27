@@ -87,17 +87,27 @@ export default function Sidebar() {
         </Link>
       </div>
 
-      <nav className="grid grid-cols-2 gap-2 overflow-y-auto no-scrollbar pr-1 sm:grid-cols-3 lg:grid-cols-1 lg:gap-1 lg:space-y-1 lg:pr-1 flex-1">
+      <nav className="grid grid-cols-2 gap-2 overflow-y-auto no-scrollbar pr-1 sm:grid-cols-3 lg:grid-cols-1 lg:gap-1 lg:space-y-1 lg:pr-1 flex-1" aria-label="Sidebar navigation">
         {navLinks.map(({ path, label, icon: Icon }) => {
-          const isActive = location.pathname === path;
+          const isCurrent =
+            location.pathname === path ||
+            (path === "/expenses" && location.pathname === "/money");
           return (
             <NavLink
               key={path}
               to={path}
-              className={`sidebar-item ${isActive ? "active" : ""}`}
+              end
+              aria-current={isCurrent ? "page" : undefined}
+              className={() =>
+                `sidebar-item ${
+                  isCurrent
+                    ? "!bg-[#703ceb] !text-white font-semibold shadow-md shadow-[#703ceb]/25"
+                    : "text-slate-700 dark:text-slate-200 hover:bg-[#703ceb]/10 hover:text-[#703ceb] dark:hover:bg-[#703ceb]/20 dark:hover:text-[#d0bdfb]"
+                }`
+              }
             >
-              <Icon className="h-4 w-4 lg:h-5 lg:w-5" />
-              <span className="text-xs lg:text-sm">{label}</span>
+              <Icon className="h-4 w-4 lg:h-5 lg:w-5 shrink-0" aria-hidden="true" />
+              <span className="text-xs lg:text-sm truncate">{label}</span>
             </NavLink>
           );
         })}
@@ -117,14 +127,30 @@ export default function Sidebar() {
         )}
         <NavLink
           to="/settings"
-          className={`sidebar-item ${location.pathname === "/settings" ? "active" : ""}`}
+          end
+          aria-current={location.pathname === "/settings" ? "page" : undefined}
+          className={() =>
+            `sidebar-item ${
+              location.pathname === "/settings"
+                ? "!bg-[#703ceb] !text-white font-semibold shadow-md shadow-[#703ceb]/25"
+                : "text-slate-700 dark:text-slate-200 hover:bg-[#703ceb]/10 hover:text-[#703ceb] dark:hover:bg-[#703ceb]/20 dark:hover:text-[#d0bdfb]"
+            }`
+          }
         >
-          <Settings className="h-4 w-4 lg:h-5 lg:w-5" />
+          <Settings className="h-4 w-4 lg:h-5 lg:w-5 shrink-0" aria-hidden="true" />
           <span className="text-xs lg:text-sm">Settings</span>
         </NavLink>
         <NavLink
           to="/profile"
-          className={`sidebar-item ${location.pathname === "/profile" ? "active" : ""}`}
+          end
+          aria-current={location.pathname === "/profile" ? "page" : undefined}
+          className={() =>
+            `sidebar-item ${
+              location.pathname === "/profile"
+                ? "!bg-[#703ceb] !text-white font-semibold shadow-md shadow-[#703ceb]/25"
+                : "text-slate-700 dark:text-slate-200 hover:bg-[#703ceb]/10 hover:text-[#703ceb] dark:hover:bg-[#703ceb]/20 dark:hover:text-[#d0bdfb]"
+            }`
+          }
         >
           <img
             src={getAvatarUrl(profile.avatar_url, profile.full_name || displayName)}
@@ -133,7 +159,15 @@ export default function Sidebar() {
           />
           <div className="flex flex-col leading-tight min-w-0">
             <span className="text-xs lg:text-sm truncate">Profile</span>
-            <span className="text-[10px] text-slate-500 dark:text-slate-400 truncate">{profile.full_name || displayName}</span>
+            <span
+              className={`text-[11px] truncate ${
+                location.pathname === "/profile"
+                  ? "text-indigo-100"
+                  : "text-slate-600 dark:text-slate-300"
+              }`}
+            >
+              {profile.full_name || displayName}
+            </span>
           </div>
         </NavLink>
       </div>

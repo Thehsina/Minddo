@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSelector } from "react-redux";
 import { useLocation } from "react-router-dom";
 import Toast from "../components/Notification";
@@ -22,12 +22,53 @@ function safeParseDate(value) {
 export default function ReminderCenter() {
   const tasks = useSelector((state) => state.tasks);
   const location = useLocation();
-  const [toast, setToast] = useState("");
+  const [activeToast, setActiveToast] = useState("");
+  const queueRef = useRef([]);
+  const seenKeysRef = useRef(new Set());
   const toastTimerRef = useRef(null);
+
+  const showNextFromQueue = useCallback(() => {
+    if (toastTimerRef.current) {
+      window.clearTimeout(toastTimerRef.current);
+      toastTimerRef.current = null;
+    }
+
+    const next = queueRef.current.shift();
+    if (!next) {
+      setActiveToast("");
+      return;
+    }
+
+    setActiveToast(next);
+    // Strict 4-second auto-dismiss, then advance queue
+    toastTimerRef.current = window.setTimeout(() => {
+      toastTimerRef.current = null;
+      showNextFromQueue();
+    }, 4000);
+  }, []);
+
+  const enqueueToast = useCallback(
+    (uniqueKey, msg) => {
+      if (!msg || seenKeysRef.current.has(uniqueKey)) return;
+      seenKeysRef.current.add(uniqueKey);
+      queueRef.current.push(msg);
+
+      // Only start timer if nothing is currently displayed (max 1 toast at a time)
+      if (!toastTimerRef.current) {
+        showNextFromQueue();
+      }
+    },
+    [showNextFromQueue]
+  );
+
+  const dismissCurrent = useCallback(() => {
+    showNextFromQueue();
+  }, [showNextFromQueue]);
 
   // Never keep a reminder toast lingering across page navigation
   useEffect(() => {
-    setToast("");
+    queueRef.current = [];
+    setActiveToast("");
     if (toastTimerRef.current) {
       window.clearTimeout(toastTimerRef.current);
       toastTimerRef.current = null;
@@ -36,21 +77,9 @@ export default function ReminderCenter() {
 
   useEffect(() => {
     return () => {
-      if (toastTimerRef.current) {
-        window.clearTimeout(toastTimerRef.current);
-      }
+      if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
     };
   }, []);
-
-  const showAutoToast = (msg) => {
-    setToast(msg);
-    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
-    // Strict 4-second auto-dismiss
-    toastTimerRef.current = window.setTimeout(() => {
-      setToast("");
-      toastTimerRef.current = null;
-    }, 4000);
-  };
 
   const pendingReminders = useMemo(() => {
     const now = new Date();
@@ -65,8 +94,16 @@ export default function ReminderCenter() {
   }, [tasks]);
 
   useEffect(() => {
-    // Do not fire reminder toasts on public login / legal screens
-    const publicPaths = ["/", "/login", "/signin", "/signup", "/privacy", "/delete-account", "/splash"];
+    const publicPaths = [
+      "/",
+      "/login",
+      "/signin",
+      "/signup",
+      "/reset-password",
+      "/privacy",
+      "/delete-account",
+      "/splash",
+    ];
     if (publicPaths.includes(location.pathname)) return;
 
     const tick = () => {
@@ -76,7 +113,8 @@ export default function ReminderCenter() {
       if (!settings.enabled) return;
 
       for (const { task } of pendingReminders) {
-        const key = `${task.id}:${task.remindAt || task.reminderAt || task.dueDate || ""}`;
+        const dueDay = String(task.remindAt || task.reminderAt || task.dueDate || "").slice(0, 10);
+        const key = `task:${task.id}:${dueDay}`;
         if (fired[key]) continue;
 
         fired[key] = now;
@@ -88,7 +126,7 @@ export default function ReminderCenter() {
             : `Reminder: ${task.title}`;
 
         addNotification({
-          id: `task-reminder-${task.id}`,
+          id: `task-reminder-${task.id}-${dueDay}`,
           type: "task",
           title: "Task reminder",
           message,
@@ -100,16 +138,17 @@ export default function ReminderCenter() {
           dismissed: false,
         });
 
-        showAutoToast(message);
+        enqueueToast(key, message);
         triggerBrowserNotification("Minddo Task Reminder", message);
-        break;
+        // Process only 1 new reminder per tick so the user is never spammed
+        return;
       }
 
       const savedNotifications = readNotifications();
       const reminderRecords = readReminders();
       for (const record of reminderRecords) {
         const scheduled = new Date(record.scheduledAt || record.createdAt || 0).getTime();
-        const key = `saved-reminder-${record.id}`;
+        const key = `saved-reminder:${record.id}`;
         if (scheduled > now || savedNotifications.some((item) => item.id === record.id)) continue;
         if (fired[key]) continue;
 
@@ -141,26 +180,15 @@ export default function ReminderCenter() {
         });
 
         triggerBrowserNotification("Minddo Reminder", reminderBody);
-        showAutoToast(`Reminder: ${record.title}`);
-        break;
+        enqueueToast(key, `Reminder: ${record.title}`);
+        return;
       }
     };
 
     tick();
     const id = window.setInterval(tick, 30000);
     return () => window.clearInterval(id);
-  }, [pendingReminders, location.pathname]);
+  }, [pendingReminders, location.pathname, enqueueToast]);
 
-  return (
-    <Toast
-      message={toast}
-      onClose={() => {
-        setToast("");
-        if (toastTimerRef.current) {
-          window.clearTimeout(toastTimerRef.current);
-          toastTimerRef.current = null;
-        }
-      }}
-    />
-  );
+  return <Toast message={activeToast} onClose={dismissCurrent} />;
 }

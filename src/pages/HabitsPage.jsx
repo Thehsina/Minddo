@@ -332,7 +332,7 @@ export default function HabitsPage() {
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="border-b border-slate-200/80 dark:border-slate-800 text-[11px] font-extrabold uppercase tracking-wider text-slate-400 dark:text-slate-500">
-                    <th className="py-2 px-3 sticky left-0 bg-white dark:bg-[#121214] z-10 w-48 sm:w-56 shadow-2xs">
+                    <th className="py-2 px-3 sticky left-0 bg-white dark:bg-[#14141a] z-10 w-64 xl:w-72 shadow-2xs">
                       Habit
                     </th>
                     {weekDates.map((d, i) => {
@@ -368,13 +368,13 @@ export default function HabitsPage() {
                     return (
                       <tr key={habit.id} className="hover:bg-slate-50/60 dark:hover:bg-[#1a1a1e]/40 transition-colors">
                         {/* Habit Title Column (Sticky) */}
-                        <td className="py-2 px-3 sticky left-0 bg-white dark:bg-[#121214] z-10 w-48 sm:w-56 shadow-2xs">
+                        <td className="py-2 px-3 sticky left-0 bg-white dark:bg-[#14141a] z-10 w-64 xl:w-72 shadow-2xs">
                           <div className="flex items-center justify-between gap-2">
                             <div className="flex items-center gap-2 min-w-0">
                               <span className="text-sm shrink-0">{habit.icon || "🎯"}</span>
                               <span
                                 onClick={() => openEditModal(habit)}
-                                className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white truncate cursor-pointer hover:text-indigo-600 dark:hover:text-indigo-400 transition"
+                                className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white whitespace-normal leading-snug cursor-pointer hover:text-[#703ceb] dark:hover:text-[#c5aefa] transition"
                               >
                                 {habit.name}
                               </span>
@@ -576,16 +576,16 @@ export default function HabitsPage() {
               })}
             </div>
 
-            {/* Matrix Footer Progress Summary */}
-            <div className="pt-2.5 border-t border-slate-100 dark:border-slate-800/80 flex flex-wrap items-center justify-between gap-2 shrink-0 text-xs font-medium text-slate-600 dark:text-slate-300">
+            {/* Matrix Footer Progress Summary with clear scheduled-day breakdown */}
+            <div className="pt-2.5 border-t border-slate-100 dark:border-slate-800/80 flex flex-wrap items-center justify-between gap-2 shrink-0 text-xs font-medium text-slate-700 dark:text-slate-200">
               <span>
                 Today:{" "}
                 <strong className="text-[#703ceb] dark:text-[#c5aefa]">
                   {weeklyProgress.todayCompleted} / {weeklyProgress.todayTotal}
                 </strong>
               </span>
-              <span>
-                This week ({activeHabits.length} active):{" "}
+              <span title="Sum of scheduled days across each active habit (daily = 7, weekdays = 5, custom = selected days)">
+                Scheduled this week:{" "}
                 <strong className="text-slate-900 dark:text-white">
                   {weeklyProgress.completedCells} / {weeklyProgress.totalCells} (
                   {weeklyProgress.totalCells
@@ -593,6 +593,11 @@ export default function HabitsPage() {
                     : 0}
                   %)
                 </strong>
+                <span className="hidden sm:inline text-slate-500 dark:text-slate-400 ml-1">
+                  · {activeHabits.filter((h) => h.frequency === "daily").length} daily,{" "}
+                  {activeHabits.filter((h) => h.frequency === "weekdays").length} weekday,{" "}
+                  {activeHabits.filter((h) => h.frequency === "custom").length} custom
+                </span>
               </span>
             </div>
 

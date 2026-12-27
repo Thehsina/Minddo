@@ -229,58 +229,71 @@ export default function GroceryBudgetCard({ onOpenBudgetModal, onCloseMobile }) 
           )}
         </div>
 
-        {/* Compact Responsive BarChart */}
-        <div className="mt-1.5 h-24 sm:h-28 w-full">
-          <ResponsiveContainer width="100%" height="100%">
-            <BarChart
-              data={chartData}
-              margin={{ top: 4, right: 0, left: -30, bottom: 0 }}
-              barGap={4}
-            >
-              <XAxis
-                dataKey="name"
-                stroke="#64748b"
-                fontSize={9}
-                tickLine={false}
-                axisLine={false}
-              />
-              <YAxis
-                stroke="#64748b"
-                fontSize={9}
-                tickLine={false}
-                axisLine={false}
-                tickFormatter={(val) => `${val}`}
-              />
-              <Tooltip
-                content={<CustomChartTooltip />}
-                cursor={{ fill: "rgba(255, 255, 255, 0.03)" }}
-              />
-
-              <Bar
-                dataKey="Budget"
-                name="Grocery Budget"
-                fill="#703ceb"
-                fillOpacity={0.35}
-                radius={[3, 3, 0, 0]}
-                maxBarSize={18}
-              />
-
-              <Bar
-                dataKey="Spend"
-                name="Actual Spend"
-                radius={[3, 3, 0, 0]}
-                maxBarSize={18}
+        {/* Compact Responsive BarChart with explicit height & safe margins */}
+        {total4WeekSpend === 0 ? (
+          <div className="mt-2 flex h-32 flex-col items-center justify-center rounded-xl border border-dashed border-slate-200 bg-slate-50/70 px-3 text-center dark:border-slate-700 dark:bg-[#1a1a22]/70">
+            <BarChart3 className="mb-1.5 h-5 w-5 text-[#703ceb] opacity-80" aria-hidden="true" />
+            <p className="text-xs font-bold text-slate-800 dark:text-slate-100">
+              No grocery spending recorded yet
+            </p>
+            <p className="mt-0.5 text-[11px] text-slate-600 dark:text-slate-300">
+              Log a Groceries expense to track spend vs. budget.
+            </p>
+          </div>
+        ) : (
+          <div className="mt-2 h-32 sm:h-36 w-full min-w-0">
+            <ResponsiveContainer width="100%" height={132} minWidth={0}>
+              <BarChart
+                data={chartData}
+                margin={{ top: 8, right: 8, left: -12, bottom: 0 }}
+                barGap={4}
               >
-                {chartData.map((entry, index) => (
-                  <Cell
-                    key={`cell-${index}`}
-                    fill={entry.isOverBudget ? "#ef4444" : "#703ceb"}
-                  />
-                ))}
-              </Bar>
-            </BarChart>
-          </ResponsiveContainer>
-        </div>
+                <XAxis
+                  dataKey="name"
+                  stroke="#64748b"
+                  fontSize={10}
+                  tickLine={false}
+                  axisLine={false}
+                />
+                <YAxis
+                  stroke="#64748b"
+                  fontSize={10}
+                  tickLine={false}
+                  axisLine={false}
+                  domain={[0, Math.max(budgetNum, ...chartData.map((d) => d.Spend), 100)]}
+                  tickFormatter={(val) => `${val}`}
+                />
+                <Tooltip
+                  content={<CustomChartTooltip />}
+                  cursor={{ fill: "rgba(112, 60, 235, 0.06)" }}
+                />
+
+                <Bar
+                  dataKey="Budget"
+                  name="Grocery Budget"
+                  fill="#703ceb"
+                  fillOpacity={0.35}
+                  radius={[4, 4, 0, 0]}
+                  maxBarSize={20}
+                />
+
+                <Bar
+                  dataKey="Spend"
+                  name="Actual Spend"
+                  radius={[4, 4, 0, 0]}
+                  maxBarSize={20}
+                >
+                  {chartData.map((entry, index) => (
+                    <Cell
+                      key={`cell-${index}`}
+                      fill={entry.isOverBudget ? "#ef4444" : "#703ceb"}
+                    />
+                  ))}
+                </Bar>
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        )}
       </div>
 
       {/* Footer */}

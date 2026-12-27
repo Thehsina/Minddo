@@ -6,7 +6,7 @@ import { useSelector, useDispatch } from "react-redux";
 import { useNavigate } from "react-router-dom";
 import { toggleTaskFirestore } from "../redux/tasksSlice";
 import { CalendarDays, Edit2, CheckCircle2, Circle, X, ChevronLeft, ChevronRight, Plus } from "lucide-react";
-import { formatDue } from "../utils/dateUtils";
+import { formatDue, parseTaskDate } from "../utils/dateUtils";
 import EmptyState from "../components/EmptyState";
 import "react-big-calendar/lib/css/react-big-calendar.css";
 
@@ -167,21 +167,39 @@ export default function CalendarPage() {
     return () => window.removeEventListener("minddo:quick-add-event", onQuickAddEvent);
   }, [navigate]);
 
+  // Parse task dueDate strictly into local calendar date (prevents UTC midnight shifting to previous day!)
+  const toLocalCalendarDate = (rawDue) => {
+    if (!rawDue) return null;
+    const parsed = parseTaskDate(rawDue);
+    if (parsed.dateEnabled && parsed.dateStr) {
+      const [y, m, d] = parsed.dateStr.split("-").map(Number);
+      if (y && m && d) return new Date(y, m - 1, d, 12, 0, 0, 0);
+    }
+    const fallback = new Date(rawDue);
+    if (Number.isNaN(fallback.getTime())) return null;
+    return new Date(fallback.getFullYear(), fallback.getMonth(), fallback.getDate(), 12, 0, 0, 0);
+  };
+
   const events = tasks
-    .filter(task => task.dueDate)
-    .map(task => ({
-      id: task.id,
-      title: task.title,
-      start: new Date(task.dueDate),
-      end: new Date(task.dueDate),
-      allDay: true,
-      priority: task.priority,
-      category: task.category,
-      description: task.description,
-      status: task.status,
-      completed: task.completed,
-      resource: task,
-    }));
+    .filter((task) => task.dueDate)
+    .map((task) => {
+      const localDate = toLocalCalendarDate(task.dueDate);
+      if (!localDate) return null;
+      return {
+        id: task.id,
+        title: task.title,
+        start: localDate,
+        end: localDate,
+        allDay: true,
+        priority: task.priority,
+        category: task.category,
+        description: task.description,
+        status: task.status,
+        completed: task.completed,
+        resource: task,
+      };
+    })
+    .filter(Boolean);
 
   const handleEventClick = (event) => {
     setSelectedTask(event.resource);

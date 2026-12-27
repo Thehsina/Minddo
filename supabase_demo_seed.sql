@@ -173,17 +173,23 @@ BEGIN
   INSERT INTO public.grocery (user_id, name, quantity, category, bucket_label, list_type, completed, created_at)
   VALUES (v_demo_user_id, 'Basmati rice', '5 kg', 'Pantry', 'Pantry', 'monthly', true, now() - interval '4 days');
 
-  -- Meals (current week)
+  -- Meals (every day Mon–Sun of current week so Meal Planner feels complete)
   INSERT INTO public.meals (id, user_id, name, type, day, date_str, notes, ingredients, favorite, tags, created_at)
-  VALUES ('demo-meal-1', v_demo_user_id, 'Oatmeal & Berries', 'breakfast', trim(to_char(v_today, 'Day')), to_char(v_today, 'YYYY-MM-DD'), 'Warm quick breakfast', '[{"name":"Rolled oats","quantity":"1","unit":"cup"},{"name":"Milk","quantity":"1","unit":"cup"},{"name":"Fresh berries","quantity":"0.5","unit":"cup"}]'::jsonb, true, '["Quick"]'::jsonb, now());
+  VALUES ('demo-meal-mon-b', v_demo_user_id, 'Oatmeal & Berries', 'breakfast', 'Monday', to_char(v_week_start, 'YYYY-MM-DD'), 'Warm quick start', '[{"name":"Rolled oats","quantity":"1","unit":"cup"},{"name":"Milk","quantity":"1","unit":"cup"},{"name":"Fresh berries","quantity":"0.5","unit":"cup"}]'::jsonb, true, '["Quick"]'::jsonb, now());
   INSERT INTO public.meals (id, user_id, name, type, day, date_str, notes, ingredients, favorite, tags, created_at)
-  VALUES ('demo-meal-2', v_demo_user_id, 'Grilled Chicken Salad', 'lunch', trim(to_char(v_today, 'Day')), to_char(v_today, 'YYYY-MM-DD'), 'High-protein lunch bowl', '[{"name":"Chicken breast","quantity":"250","unit":"g"},{"name":"Fresh spinach","quantity":"2","unit":"cups"},{"name":"Cherry tomatoes","quantity":"1","unit":"cup"}]'::jsonb, false, '["High Protein"]'::jsonb, now());
+  VALUES ('demo-meal-mon-d', v_demo_user_id, 'Grilled Chicken Salad', 'dinner', 'Monday', to_char(v_week_start, 'YYYY-MM-DD'), 'High-protein bowl', '[{"name":"Chicken breast","quantity":"250","unit":"g"},{"name":"Fresh spinach","quantity":"2","unit":"cups"},{"name":"Cherry tomatoes","quantity":"1","unit":"cup"}]'::jsonb, false, '["High Protein"]'::jsonb, now());
   INSERT INTO public.meals (id, user_id, name, type, day, date_str, notes, ingredients, favorite, tags, created_at)
-  VALUES ('demo-meal-3', v_demo_user_id, 'Vegetable Stir Fry', 'dinner', trim(to_char(v_today + 1, 'Day')), to_char(v_today + 1, 'YYYY-MM-DD'), 'Serve with basmati rice', '[{"name":"Mixed vegetables","quantity":"2","unit":"cups"},{"name":"Soy sauce","quantity":"2","unit":"tbsp"},{"name":"Basmati rice","quantity":"1","unit":"cup"}]'::jsonb, false, '["Healthy"]'::jsonb, now());
+  VALUES ('demo-meal-tue-l', v_demo_user_id, 'Vegetable Wrap', 'lunch', 'Tuesday', to_char(v_week_start + 1, 'YYYY-MM-DD'), 'With hummus & greens', '[{"name":"Tortilla wraps","quantity":"2","unit":"pcs"},{"name":"Hummus","quantity":"3","unit":"tbsp"},{"name":"Mixed greens","quantity":"1","unit":"cup"}]'::jsonb, false, '["Quick"]'::jsonb, now());
   INSERT INTO public.meals (id, user_id, name, type, day, date_str, notes, ingredients, favorite, tags, created_at)
-  VALUES ('demo-meal-4', v_demo_user_id, 'Grilled Salmon & Veggies', 'dinner', trim(to_char(v_today + 2, 'Day')), to_char(v_today + 2, 'YYYY-MM-DD'), 'Light lemon herb seasoning', '[{"name":"Salmon fillet","quantity":"2","unit":"fillets"},{"name":"Broccoli","quantity":"1","unit":"head"},{"name":"Olive oil","quantity":"1","unit":"tbsp"}]'::jsonb, true, '["Dinner"]'::jsonb, now());
+  VALUES ('demo-meal-wed-d', v_demo_user_id, 'Vegetable Stir Fry', 'dinner', 'Wednesday', to_char(v_week_start + 2, 'YYYY-MM-DD'), 'Serve with basmati rice', '[{"name":"Mixed vegetables","quantity":"2","unit":"cups"},{"name":"Soy sauce","quantity":"2","unit":"tbsp"},{"name":"Basmati rice","quantity":"1","unit":"cup"}]'::jsonb, false, '["Healthy"]'::jsonb, now());
   INSERT INTO public.meals (id, user_id, name, type, day, date_str, notes, ingredients, favorite, tags, created_at)
-  VALUES ('demo-meal-5', v_demo_user_id, 'Avocado Toast', 'breakfast', trim(to_char(v_today + 3, 'Day')), to_char(v_today + 3, 'YYYY-MM-DD'), 'Topped with soft-boiled eggs', '[{"name":"Sourdough bread","quantity":"2","unit":"slices"},{"name":"Avocado","quantity":"1","unit":"piece"},{"name":"Eggs","quantity":"2","unit":"pieces"}]'::jsonb, true, '["Quick"]'::jsonb, now());
+  VALUES ('demo-meal-thu-b', v_demo_user_id, 'Avocado Toast', 'breakfast', 'Thursday', to_char(v_week_start + 3, 'YYYY-MM-DD'), 'With soft-boiled eggs', '[{"name":"Sourdough bread","quantity":"2","unit":"slices"},{"name":"Avocado","quantity":"1","unit":"piece"},{"name":"Eggs","quantity":"2","unit":"pieces"}]'::jsonb, true, '["Quick"]'::jsonb, now());
+  INSERT INTO public.meals (id, user_id, name, type, day, date_str, notes, ingredients, favorite, tags, created_at)
+  VALUES ('demo-meal-fri-d', v_demo_user_id, 'Grilled Salmon & Veggies', 'dinner', 'Friday', to_char(v_week_start + 4, 'YYYY-MM-DD'), 'Lemon herb seasoning', '[{"name":"Salmon fillet","quantity":"2","unit":"fillets"},{"name":"Broccoli","quantity":"1","unit":"head"},{"name":"Olive oil","quantity":"1","unit":"tbsp"}]'::jsonb, true, '["Dinner"]'::jsonb, now());
+  INSERT INTO public.meals (id, user_id, name, type, day, date_str, notes, ingredients, favorite, tags, created_at)
+  VALUES ('demo-meal-sat-l', v_demo_user_id, 'Chicken Pasta', 'lunch', 'Saturday', to_char(v_week_start + 5, 'YYYY-MM-DD'), 'Light tomato basil sauce', '[{"name":"Pasta","quantity":"250","unit":"g"},{"name":"Chicken breast","quantity":"200","unit":"g"},{"name":"Cherry tomatoes","quantity":"1","unit":"cup"}]'::jsonb, false, '["Family"]'::jsonb, now());
+  INSERT INTO public.meals (id, user_id, name, type, day, date_str, notes, ingredients, favorite, tags, created_at)
+  VALUES ('demo-meal-sun-d', v_demo_user_id, 'Rice & Curry', 'dinner', 'Sunday', to_char(v_week_start + 6, 'YYYY-MM-DD'), 'Sunday comfort meal', '[{"name":"Basmati rice","quantity":"1.5","unit":"cups"},{"name":"Coconut milk","quantity":"1","unit":"cup"},{"name":"Spices","quantity":"1","unit":"tbsp"}]'::jsonb, true, '["Sunday"]'::jsonb, now());
 
   -- Expenses (current month in AED)
   INSERT INTO public.expenses (user_id, type, amount, currency, description, category, payment_method, date, note, source, ai_extracted)
@@ -199,13 +205,13 @@ BEGIN
   INSERT INTO public.expenses (user_id, type, amount, currency, description, category, payment_method, date, note, source, ai_extracted)
   VALUES (v_demo_user_id, 'income', 1200.00, 'AED', 'Freelance Design Review', 'Freelance', 'Bank Transfer', GREATEST(date_trunc('month', v_today)::date, v_today - 5), 'Landing page feedback', 'manual', false);
 
-  -- Notes (3 unique notes)
+  -- Notes (3 unique notes with distinct realistic dates/times, newest first)
   INSERT INTO public.notes (user_id, heading, description, attachments, created_at)
-  VALUES (v_demo_user_id, 'Weekend Reset Checklist', E'1. Review overdue tasks\n2. Plan 4-5 easy weeknight meals\n3. Refresh grocery list before Sunday evening\n4. Check monthly budget balance', '[]'::jsonb, now());
+  VALUES (v_demo_user_id, 'Weekend Reset Checklist', E'1. Review overdue tasks\n2. Plan 4-5 easy weeknight meals\n3. Refresh grocery list before Sunday evening\n4. Check monthly budget balance', '[]'::jsonb, now() - interval '2 hours');
   INSERT INTO public.notes (user_id, heading, description, attachments, created_at)
-  VALUES (v_demo_user_id, 'Books to Read Next', E'- Atomic Habits\n- Deep Work\n- The Psychology of Money\n- Make Time', '[]'::jsonb, now() - interval '2 days');
+  VALUES (v_demo_user_id, 'Books to Read Next', E'- Atomic Habits\n- Deep Work\n- The Psychology of Money\n- Make Time', '[]'::jsonb, now() - interval '1 day 6 hours');
   INSERT INTO public.notes (user_id, heading, description, attachments, created_at)
-  VALUES (v_demo_user_id, 'Quick Dinner Ideas', 'Chicken stir-fry with rice, salmon bowl with avocado, veggie wrap with hummus, lentil soup with toasted sourdough.', '[]'::jsonb, now() - interval '4 days');
+  VALUES (v_demo_user_id, 'Quick Dinner Ideas', 'Chicken stir-fry with rice, salmon bowl with avocado, veggie wrap with hummus, lentil soup with toasted sourdough.', '[]'::jsonb, now() - interval '4 days 10 hours');
 
   RAISE NOTICE 'Minddo demo data refreshed cleanly for % (%) using CURRENT_DATE = %.', v_demo_email, v_demo_user_id, v_today;
 END $$;

@@ -26,10 +26,8 @@ export default function Layout() {
   const isHabits = location.pathname === "/habits";
   const isNotes = location.pathname === "/notes";
   const isFixedLayout =
-    isDashboard ||
     isCalendar ||
     isSam ||
-    isSettings ||
     isExpenses ||
     isMealPlanner ||
     isGrocery ||
@@ -63,8 +61,8 @@ export default function Layout() {
             isSam
               ? "p-0 h-full overflow-hidden"
               : isFixedLayout
-              ? "px-3 pt-2 pb-[calc(8.75rem+env(safe-area-inset-bottom))] sm:px-6 sm:pt-3 lg:p-6 lg:pb-6 overflow-y-auto lg:overflow-hidden h-full"
-              : "px-3 pt-2 pb-[calc(9rem+env(safe-area-inset-bottom))] sm:px-6 sm:pt-3 lg:p-6 lg:pb-6 overflow-y-auto"
+              ? "px-3 pt-2 pb-[calc(8.75rem+env(safe-area-inset-bottom))] sm:px-6 sm:pt-3 lg:p-6 lg:pb-20 overflow-y-auto lg:overflow-hidden h-full"
+              : "px-3 pt-2 pb-[calc(9rem+env(safe-area-inset-bottom))] sm:px-6 sm:pt-3 lg:p-6 lg:pb-20 overflow-y-auto"
           }`}
         >
           <div className={`mx-auto w-full flex flex-col ${isFixedLayout ? "lg:h-full lg:min-h-0 min-h-full" : "min-h-full"} ${isSam ? "max-w-full h-full" : "max-w-7xl"}`}>

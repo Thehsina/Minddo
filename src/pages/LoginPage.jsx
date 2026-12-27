@@ -86,6 +86,42 @@ export default function LoginPage() {
   const [authError, setAuthError] = useState("");
   const [loading, setLoading] = useState(false);
   const [demoLoading, setDemoLoading] = useState(false);
+  const [showForgotModal, setShowForgotModal] = useState(false);
+  const [resetEmail, setResetEmail] = useState("");
+  const [resetStatus, setResetStatus] = useState({ type: "", message: "" });
+  const [resetLoading, setResetLoading] = useState(false);
+
+  const handleForgotPassword = async (e) => {
+    e.preventDefault();
+    setResetStatus({ type: "", message: "" });
+    const target = resetEmail.trim();
+    if (!target || !EMAIL_REGEX.test(target)) {
+      setResetStatus({ type: "error", message: "Please enter a valid email address." });
+      return;
+    }
+    if (!isSupabaseConfigured || !supabase) {
+      setResetStatus({ type: "error", message: "Supabase is not configured on this environment." });
+      return;
+    }
+    setResetLoading(true);
+    try {
+      const { error } = await supabase.auth.resetPasswordForEmail(target, {
+        redirectTo: `${window.location.origin}/reset-password`,
+      });
+      if (error) throw error;
+      setResetStatus({
+        type: "success",
+        message: "Reset link sent! Check your email inbox (and spam folder).",
+      });
+    } catch (err) {
+      setResetStatus({
+        type: "error",
+        message: friendlyAuthError(err?.code || err?.message),
+      });
+    } finally {
+      setResetLoading(false);
+    }
+  };
 
   useEffect(() => {
     if (location.pathname === "/signup") setIsLogin(false);
@@ -354,12 +390,27 @@ export default function LoginPage() {
             </div>
 
             <div>
-              <label
-                htmlFor="auth-password"
-                className="mb-1 block text-xs sm:text-sm font-semibold text-slate-700 dark:text-slate-200"
-              >
-                Password
-              </label>
+              <div className="mb-1 flex items-center justify-between gap-2">
+                <label
+                  htmlFor="auth-password"
+                  className="block text-xs sm:text-sm font-semibold text-slate-700 dark:text-slate-200"
+                >
+                  Password
+                </label>
+                {isLogin && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setResetEmail(email);
+                      setResetStatus({ type: "", message: "" });
+                      setShowForgotModal(true);
+                    }}
+                    className="text-xs font-semibold text-[#703ceb] hover:underline focus:outline-none focus:underline dark:text-[#c5aefa] cursor-pointer"
+                  >
+                    Forgot password?
+                  </button>
+                )}
+              </div>
               <div className="relative">
                 <input
                   id="auth-password"
@@ -445,21 +496,83 @@ export default function LoginPage() {
       </main>
 
       {/* Subtle Footer */}
-      <footer className="mt-2 flex shrink-0 items-center justify-center gap-5 text-xs text-slate-500 dark:text-slate-400">
+      <footer className="mt-2 flex shrink-0 items-center justify-center gap-5 text-xs text-slate-600 dark:text-slate-300">
         <Link
           to="/privacy"
-          className="inline-flex min-h-[36px] items-center font-medium hover:text-[#703ceb] hover:underline dark:hover:text-[#b794ff]"
+          className="inline-flex min-h-[36px] items-center font-medium hover:text-[#703ceb] hover:underline dark:hover:text-[#c5aefa]"
         >
           Privacy Policy
         </Link>
-        <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">·</span>
+        <span aria-hidden="true" className="text-slate-400 dark:text-slate-600">·</span>
         <Link
           to="/delete-account"
-          className="inline-flex min-h-[36px] items-center font-medium hover:text-[#703ceb] hover:underline dark:hover:text-[#b794ff]"
+          className="inline-flex min-h-[36px] items-center font-medium hover:text-[#703ceb] hover:underline dark:hover:text-[#c5aefa]"
         >
           Delete Account
         </Link>
       </footer>
+
+      {/* Forgot Password Modal (does not push sign-in page height) */}
+      {showForgotModal && (
+        <div
+          className="fixed inset-0 z-[9995] flex items-center justify-center bg-slate-950/55 p-4 backdrop-blur-xs"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="forgot-title"
+          onClick={() => setShowForgotModal(false)}
+        >
+          <div
+            className="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl dark:border-slate-800 dark:bg-[#15151d]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 id="forgot-title" className="text-base font-bold text-slate-900 dark:text-white">
+              Reset your password
+            </h3>
+            <p className="mt-1 text-xs sm:text-sm text-slate-600 dark:text-slate-300">
+              Enter your account email and we&apos;ll send a reset link via Supabase.
+            </p>
+            <form onSubmit={handleForgotPassword} className="mt-4 space-y-3">
+              <input
+                type="email"
+                autoComplete="email"
+                value={resetEmail}
+                onChange={(e) => setResetEmail(e.target.value)}
+                placeholder="you@example.com"
+                autoFocus
+                className="h-12 w-full rounded-xl border border-slate-300 bg-slate-50 px-3.5 text-sm text-slate-900 focus:border-[#703ceb] focus:outline-none focus:ring-2 focus:ring-[#703ceb]/25 dark:border-slate-700 dark:bg-[#1c1c27] dark:text-white"
+              />
+              {resetStatus.message && (
+                <div
+                  role="status"
+                  className={`rounded-xl border px-3 py-2 text-xs font-medium ${
+                    resetStatus.type === "success"
+                      ? "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-200"
+                      : "border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-200"
+                  }`}
+                >
+                  {resetStatus.message}
+                </div>
+              )}
+              <div className="flex justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setShowForgotModal(false)}
+                  className="min-h-[44px] rounded-xl border border-slate-200 px-4 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800 cursor-pointer"
+                >
+                  Close
+                </button>
+                <button
+                  type="submit"
+                  disabled={resetLoading}
+                  className="min-h-[44px] rounded-xl bg-[#703ceb] px-4 text-xs font-semibold text-white hover:bg-[#5f2fd0] disabled:opacity-60 cursor-pointer"
+                >
+                  {resetLoading ? "Sending..." : "Send reset link"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
