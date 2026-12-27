@@ -1,7 +1,7 @@
 import { defineConfig, loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
-import { processSamMessage, generateRecipeWithOpenAI } from './server/samBackend.js'
+import { processSamMessage, generateRecipeWithFreeAI } from './server/samBackend.js'
 
 function samDevServerPlugin(env) {
   return {
@@ -22,16 +22,16 @@ function samDevServerPlugin(env) {
         req.on('end', async () => {
           try {
             const parsed = JSON.parse(body || '{}');
-            const apiKey = env.OPENAI_API_KEY || process.env.OPENAI_API_KEY;
-
             const result = await processSamMessage({
               message: parsed.message,
               chatHistory: parsed.chatHistory,
               context: parsed.context,
-              apiKey,
+              geminiKey: env.GEMINI_API_KEY || process.env.GEMINI_API_KEY,
+              groqKey: env.GROQ_API_KEY || process.env.GROQ_API_KEY,
+              userId: parsed.userId || parsed.context?.user_id || 'dev-user',
             });
 
-            res.statusCode = result.error ? (result.error === 'MISSING_API_KEY' ? 503 : 500) : 200;
+            res.statusCode = 200;
             res.setHeader('Content-Type', 'application/json');
             res.end(JSON.stringify(result));
           } catch (err) {
@@ -58,21 +58,18 @@ function samDevServerPlugin(env) {
         req.on('end', async () => {
           try {
             const parsed = JSON.parse(body || '{}');
-            const apiKey = env.OPENAI_API_KEY || process.env.OPENAI_API_KEY;
-            if (!apiKey) {
-              res.statusCode = 503;
-              res.setHeader('Content-Type', 'application/json');
-              return res.end(JSON.stringify({ error: 'MISSING_API_KEY', message: 'OPENAI_API_KEY is not configured.' }));
-            }
-            const recipe = await generateRecipeWithOpenAI({
+            const result = await generateRecipeWithFreeAI({
               dishName: parsed.dishName,
               servings: parsed.servings || 2,
               cuisineHint: parsed.cuisineHint || '',
-              apiKey,
+              forceRegenerate: Boolean(parsed.forceRegenerate),
+              geminiKey: env.GEMINI_API_KEY || process.env.GEMINI_API_KEY,
+              groqKey: env.GROQ_API_KEY || process.env.GROQ_API_KEY,
+              userId: parsed.userId || 'dev-user',
             });
             res.statusCode = 200;
             res.setHeader('Content-Type', 'application/json');
-            res.end(JSON.stringify({ success: true, data: recipe }));
+            res.end(JSON.stringify(result));
           } catch (err) {
             console.error('[Vite Recipe Middleware Error]:', err);
             res.statusCode = 500;

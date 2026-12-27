@@ -23,6 +23,7 @@ import {
 } from "@dnd-kit/core";
 import { updateTaskStatusFirestore, toggleTaskFirestore } from "../redux/tasksSlice";
 import { formatDue } from "../utils/dateUtils";
+import { useLocale } from "../LocaleContext";
 
 const DEFAULT_CATEGORIES = ["Work", "Personal", "Health", "Shopping"];
 
@@ -49,9 +50,10 @@ function SortableTaskItem({ task, onToggle }) {
     return "bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-medium";
   };
 
+  const { timezone } = useLocale();
   const formatDate = (timestamp) => {
     if (!timestamp) return "";
-    return formatDue(timestamp);
+    return formatDue(timestamp, undefined, timezone);
   };
 
   return (

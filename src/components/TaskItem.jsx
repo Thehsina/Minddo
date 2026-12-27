@@ -13,9 +13,11 @@ const priorityMeta = {
 };
 
 import { formatDue } from "../utils/dateUtils";
+import { useLocale } from "../LocaleContext";
 
 export default function TaskItem({ task, onEdit, onOpenInfo }) {
   const dispatch = useDispatch();
+  const { timezone } = useLocale();
 
   const priority = priorityMeta[task.priority || "None"];
 
@@ -74,7 +76,7 @@ export default function TaskItem({ task, onEdit, onOpenInfo }) {
 
           {/* Metadata */}
           <p className="text-xs text-gray-400 mt-2">
-            {formatDue(task.dueDate)}{" "}
+            {formatDue(task.dueDate, task.hasTime, timezone)}{" "}
             {task.category && `• ${task.category}`}{" "}
             {task.locationName && `• ${task.locationName}`}
           </p>

@@ -3,12 +3,62 @@
  */
 
 /**
+ * Converts a wall-clock date ("YYYY-MM-DD") + time ("HH:MM") in the user's IANA timezone
+ * into the exact UTC ISO string so Postgres timestamptz stores & displays the SAME local hour.
+ * Example: ("2027-01-03", "18:00", "Asia/Dubai") -> "2027-01-03T14:00:00.000Z" (displays 6:00 PM in Dubai).
+ */
+export const toZonedIsoString = (dateStr, timeStr = "09:00", timezone = null) => {
+  if (!dateStr || !/^\d{4}-\d{2}-\d{2}$/.test(String(dateStr).trim().slice(0, 10))) {
+    return dateStr || null;
+  }
+  const cleanDate = String(dateStr).trim().slice(0, 10);
+  const cleanTime = timeStr && /^\d{1,2}:\d{2}/.test(String(timeStr).trim())
+    ? String(timeStr).trim().slice(0, 5)
+    : "09:00";
+
+  const [y, m, d] = cleanDate.split("-").map(Number);
+  const [hh, mm] = cleanTime.split(":").map(Number);
+
+  if (!timezone) {
+    const localDate = new Date(y, m - 1, d, hh, mm, 0, 0);
+    return Number.isNaN(localDate.getTime()) ? cleanDate : localDate.toISOString();
+  }
+
+  try {
+    // Start with the wall clock interpreted as UTC, then adjust by the timezone's offset at that instant
+    const utcGuessMs = Date.UTC(y, m - 1, d, hh, mm, 0, 0);
+    const fmt = new Intl.DateTimeFormat("en-US", {
+      timeZone: timezone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false,
+    });
+    const parts = fmt.formatToParts(new Date(utcGuessMs));
+    const get = (t) => parseInt(parts.find((p) => p.type === t)?.value || "0", 10);
+    const tzYear = get("year");
+    const tzMonth = get("month");
+    const tzDay = get("day");
+    const tzHour = get("hour") % 24;
+    const tzMinute = get("minute");
+    const tzAsUtcMs = Date.UTC(tzYear, tzMonth - 1, tzDay, tzHour, tzMinute, 0, 0);
+    const offsetMs = tzAsUtcMs - utcGuessMs;
+    return new Date(utcGuessMs - offsetMs).toISOString();
+  } catch {
+    const fallback = new Date(y, m - 1, d, hh, mm, 0, 0);
+    return Number.isNaN(fallback.getTime()) ? cleanDate : fallback.toISOString();
+  }
+};
+
+/**
  * Builds a stored due date value.
  * - If dateEnabled is false or no dueDate is provided: returns null.
  * - If timeEnabled is false or no dueTime is provided: returns "YYYY-MM-DD" (date-only string).
- * - If timeEnabled is true and dueTime is provided: returns ISO string.
+ * - If timeEnabled is true and dueTime is provided: returns UTC ISO string anchored to user timezone.
  */
-export const buildDueDate = (dateEnabled, dueDate, timeEnabled, dueTime) => {
+export const buildDueDate = (dateEnabled, dueDate, timeEnabled, dueTime, timezone = null) => {
   if (!dateEnabled || !dueDate) return null;
   const cleanDate = String(dueDate).trim().slice(0, 10);
   if (!cleanDate || !/^\d{4}-\d{2}-\d{2}$/.test(cleanDate)) return null;
@@ -17,15 +67,14 @@ export const buildDueDate = (dateEnabled, dueDate, timeEnabled, dueTime) => {
     return cleanDate;
   }
 
-  const d = new Date(`${cleanDate}T${dueTime}:00`);
-  if (Number.isNaN(d.getTime())) return cleanDate;
-  return d.toISOString();
+  return toZonedIsoString(cleanDate, dueTime, timezone);
 };
 
 /**
  * Parses a task's stored dueDate and determines whether time was explicitly enabled.
+ * Honors optional IANA timezone so 6:00 PM saved in Asia/Dubai or Asia/Kolkata always reads back 18:00.
  */
-export const parseTaskDate = (dueDateVal, hasTimeFlag) => {
+export const parseTaskDate = (dueDateVal, hasTimeFlag, timezone = null) => {
   if (!dueDateVal) {
     return { dateStr: "", timeStr: "", dateEnabled: false, timeEnabled: false };
   }
@@ -68,17 +117,43 @@ export const parseTaskDate = (dueDateVal, hasTimeFlag) => {
     };
   }
 
-  const year = d.getFullYear();
-  const month = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  const dateStr = `${year}-${month}-${day}`;
+  let year = d.getFullYear();
+  let month = String(d.getMonth() + 1).padStart(2, "0");
+  let day = String(d.getDate()).padStart(2, "0");
+  let hoursNum = d.getHours();
+  let minsNum = d.getMinutes();
 
-  const hours = String(d.getHours()).padStart(2, "0");
-  const minutes = String(d.getMinutes()).padStart(2, "0");
+  if (timezone) {
+    try {
+      const parts = new Intl.DateTimeFormat("en-US", {
+        timeZone: timezone,
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: false,
+      }).formatToParts(d);
+      const get = (t) => parts.find((p) => p.type === t)?.value;
+      if (get("year") && get("month") && get("day")) {
+        year = get("year");
+        month = get("month");
+        day = get("day");
+        hoursNum = parseInt(get("hour") || "0", 10) % 24;
+        minsNum = parseInt(get("minute") || "0", 10);
+      }
+    } catch {
+      // keep browser-local fallback
+    }
+  }
+
+  const dateStr = `${year}-${month}-${day}`;
+  const hours = String(hoursNum).padStart(2, "0");
+  const minutes = String(minsNum).padStart(2, "0");
   const timeStr = `${hours}:${minutes}`;
 
   const hasTimePattern = raw.includes("T") || raw.includes(" ");
-  const isNotMidnight = d.getHours() !== 0 || d.getMinutes() !== 0;
+  const isNotMidnight = hoursNum !== 0 || minsNum !== 0;
 
   const timeEnabled = hasTimeFlag !== undefined ? Boolean(hasTimeFlag) : Boolean(hasTimePattern && isNotMidnight);
 
@@ -95,12 +170,12 @@ export const parseTaskDate = (dueDateVal, hasTimeFlag) => {
  * If time is NOT added/enabled (date-only), returns only the date (e.g., "Today", "Tomorrow", "Oct 5, 2026").
  * If time IS added/enabled, returns date + time (e.g., "Today 2:30 PM", "Oct 5, 2026 2:30 PM").
  */
-export const formatDue = (dueDateVal, hasTimeFlag) => {
+export const formatDue = (dueDateVal, hasTimeFlag, timezone = null) => {
   if (!dueDateVal) return "";
   const raw = String(dueDateVal).trim();
   if (!raw) return "";
 
-  const parsed = parseTaskDate(raw, hasTimeFlag);
+  const parsed = parseTaskDate(raw, hasTimeFlag, timezone);
   if (!parsed.dateEnabled || !parsed.dateStr) return "";
 
   const [y, m, dNum] = parsed.dateStr.split("-").map(Number);

@@ -55,6 +55,21 @@ export default function PrivacyPolicy() {
 
           <section>
             <h2 className="text-lg font-semibold text-slate-900 dark:text-white">
+              Sam AI &amp; Recipe Assistant
+            </h2>
+            <p className="mt-2">
+              When you ask Sam AI a complex question or request a recipe for a new
+              dish not already in Minddo&apos;s shared recipe cache, only the minimal
+              text needed for that request may be sent securely through our server to
+              free AI providers (such as Google Gemini or Groq) to generate a response
+              or recipe. Minddo does not send your password, email address, or
+              unrelated personal data to AI providers, and generated recipes are
+              cached to improve speed and privacy.
+            </p>
+          </section>
+
+          <section>
+            <h2 className="text-lg font-semibold text-slate-900 dark:text-white">
               Data Retention &amp; Deletion Policy
             </h2>
             <p className="mt-2">

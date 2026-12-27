@@ -157,7 +157,7 @@ function CalendarToolbar({ label, onNavigate, onView, view }) {
 
 export default function CalendarPage() {
   const tasks = useSelector((state) => state.tasks);
-  const { getToday } = useLocale();
+  const { getToday, timezone } = useLocale();
   const dispatch = useDispatch();
   const navigate = useNavigate();
   const [view, setView] = useState("month");
@@ -219,7 +219,7 @@ export default function CalendarPage() {
 
   const formatDate = (timestamp, hasTime) => {
     if (!timestamp) return "";
-    return formatDue(timestamp, hasTime);
+    return formatDue(timestamp, hasTime, timezone);
   };
 
   const calendarStyle = {

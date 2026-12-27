@@ -17,6 +17,7 @@ import EmptyState from "./EmptyState";
 import { triggerHaptic } from "../utils/haptics";
 
 import { formatDue, buildDueDate, parseTaskDate } from "../utils/dateUtils";
+import { useLocale } from "../LocaleContext";
 
 const createEmptyDraft = () => ({
   id: "new",
@@ -104,6 +105,7 @@ const taskToFormState = (task) => {
 
 export default function TaskList({ tasks }) {
   const dispatch = useDispatch();
+  const { timezone } = useLocale();
   const [infoTask, setInfoTask] = useState(null);
   const [infoErrors, setInfoErrors] = useState({});
   const [infoSubtasks, setInfoSubtasks] = useState([]);
@@ -254,7 +256,8 @@ export default function TaskList({ tasks }) {
       infoTask.dateEnabled,
       infoTask.dueDate,
       infoTask.timeEnabled,
-      infoTask.dueTime
+      infoTask.dueTime,
+      timezone
     );
 
     const cleaned = {
@@ -359,7 +362,7 @@ export default function TaskList({ tasks }) {
                 )}
                 {task.dueDate && (
                   <span className="text-[11px] font-medium text-slate-600 dark:text-slate-300 whitespace-nowrap">
-                    {formatDue(task.dueDate)}
+                    {formatDue(task.dueDate, task.hasTime, timezone)}
                   </span>
                 )}
                 {taskSubtasks.length > 0 && (

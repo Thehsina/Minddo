@@ -39,8 +39,9 @@ import { addMealFirestore, updateMealFirestore, deleteMealFirestore } from "../r
 import { addHabitFirestore, toggleHabitCompletion, deleteHabitFirestore } from "../redux/habitsSlice";
 import { addNoteFirestore, deleteNoteFirestore } from "../redux/notesSlice";
 import { createReminderRecord, addReminderRecord, addNotification, readReminders } from "../utils/notifications";
-import { isSameCalendarDate, getWeekdayName, getStartOfWeek } from "../utils/dateUtils";
+import { isSameCalendarDate, getWeekdayName, getStartOfWeek, toZonedIsoString } from "../utils/dateUtils";
 import { useLocale } from "../LocaleContext";
+import { useAuth } from "../AuthContext";
 import { getRecipeForDish } from "../services/recipeService";
 import {
   getFallbackTasks,
@@ -67,6 +68,7 @@ const MODULE_TAGS = {
 export default function UniversalCommandCenter({ compact = false, onSaveSuccess }) {
   const dispatch = useDispatch();
   const navigate = useNavigate();
+  const { user: authUser } = useAuth();
   const { country, timezone, currency, locale, getToday, formatMoney } = useLocale();
 
   const tasks = useSelector((state) => state.tasks || []);
@@ -263,6 +265,7 @@ export default function UniversalCommandCenter({ compact = false, onSaveSuccess 
           currency,
           locale,
           today: getToday(),
+          userId: authUser?.id || null,
         },
       });
 
@@ -342,7 +345,7 @@ export default function UniversalCommandCenter({ compact = false, onSaveSuccess 
             if (dish) {
               const key = dish.toLowerCase();
               setRecipeLoadingKey(key);
-              getRecipeForDish(dish, act.entities?.servings || 2)
+              getRecipeForDish(dish, act.entities?.servings || 2, { userId: authUser?.id || null })
                 .then((rec) => {
                   if (rec) {
                     setRecipePreviews((prev) => ({ ...prev, [key]: rec }));
@@ -661,9 +664,11 @@ export default function UniversalCommandCenter({ compact = false, onSaveSuccess 
           case "CREATE_TASK":
           default: {
             const rawDue = entities.dueDate || null;
+            // Convert wall-clock date + time strictly in user's selected timezone to UTC ISO
+            // so 18:00 in Asia/Dubai or Asia/Kolkata always saves & displays as 6:00 PM local!
             const dueDateVal =
               rawDue && entities.time && /^\d{4}-\d{2}-\d{2}$/.test(rawDue)
-                ? `${rawDue}T${entities.time}:00`
+                ? toZonedIsoString(rawDue, entities.time, timezone)
                 : rawDue;
             await dispatch(
               addTaskFirestore({
@@ -1274,14 +1279,36 @@ export default function UniversalCommandCenter({ compact = false, onSaveSuccess 
                                         </p>
                                       )}
 
-                                      <button
-                                        type="button"
-                                        onClick={() => handleAddRecipeIngredientsToGrocery(recipe)}
-                                        className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg bg-teal-600 px-3 py-1 text-[11px] font-bold text-white hover:bg-teal-700 cursor-pointer"
-                                      >
-                                        <ShoppingCart className="h-3.5 w-3.5" />
-                                        Add ingredients to Grocery
-                                      </button>
+                                      <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                                        {recipe.ingredients?.length > 0 && (
+                                          <button
+                                            type="button"
+                                            onClick={() => handleAddRecipeIngredientsToGrocery(recipe)}
+                                            className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg bg-teal-600 px-3 py-1 text-[11px] font-bold text-white hover:bg-teal-700 cursor-pointer"
+                                          >
+                                            <ShoppingCart className="h-3.5 w-3.5" />
+                                            Add ingredients to Grocery
+                                          </button>
+                                        )}
+                                        <button
+                                          type="button"
+                                          disabled={recipeLoadingKey === dishKey}
+                                          onClick={() => {
+                                            setRecipeLoadingKey(dishKey);
+                                            getRecipeForDish(dishName, entities.servings || 2, {
+                                              forceRegenerate: true,
+                                              userId: authUser?.id || null,
+                                            })
+                                              .then((rec) => {
+                                                if (rec) setRecipePreviews((prev) => ({ ...prev, [dishKey]: rec }));
+                                              })
+                                              .finally(() => setRecipeLoadingKey((c) => (c === dishKey ? null : c)));
+                                          }}
+                                          className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-[#1a1a22] dark:text-slate-200 cursor-pointer disabled:opacity-50"
+                                        >
+                                          Regenerate
+                                        </button>
+                                      </div>
                                     </div>
                                   )}
                                 </div>

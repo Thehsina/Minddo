@@ -2,35 +2,28 @@ import { processSamMessage } from "../server/samBackend.js";
 
 export default async function handler(req, res) {
   if (req.method !== "POST") {
-    return res.status(405).json({ error: "METHOD_NOT_ALLOWED", message: "Only POST requests are allowed." });
+    return res.status(405).json({ error: "METHOD_NOT_ALLOWED" });
   }
 
   try {
-    const { message, chatHistory, context } = req.body || {};
-
+    const { message, chatHistory, context, userId } = req.body || {};
     if (!message || typeof message !== "string") {
-      return res.status(400).json({ error: "INVALID_REQUEST", message: "Message string is required." });
+      return res.status(400).json({ error: "INVALID_REQUEST" });
     }
-
-    const apiKey = process.env.OPENAI_API_KEY;
 
     const result = await processSamMessage({
       message,
       chatHistory,
       context,
-      apiKey,
+      geminiKey: process.env.GEMINI_API_KEY,
+      groqKey: process.env.GROQ_API_KEY,
+      userId: userId || context?.user_id || req.headers["x-forwarded-for"] || "anon",
     });
 
-    if (result.error) {
-      return res.status(result.error === "MISSING_API_KEY" ? 503 : 500).json(result);
-    }
-
+    // Always return 200 for graceful fallback so frontend never logs noisy 5xx/503 console errors
     return res.status(200).json(result);
   } catch (err) {
-    console.error("[Vercel Function Error] /api/sam:", err);
-    return res.status(500).json({
-      error: "SERVER_ERROR",
-      message: "Sorry, I couldn't process that right now. Please try again.",
-    });
+    console.error("[Vercel /api/sam Error]:", err.message);
+    return res.status(200).json({ fallback: true, error: "AI_UNAVAILABLE" });
   }
 }

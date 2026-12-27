@@ -735,9 +735,10 @@ export const parseSingleCommand = (text = "", contextData = {}, convContext = nu
 
   const isCorrection = /(you wrong|you're wrong|you missed|already there|is there|wrong go to|you got it wrong|missed my)/i.test(lower);
 
-  // CRITICAL: Check natural task with explicit appointment/doctor/date BEFORE read-only query trap!
+  // CRITICAL: Check natural task with explicit appointment/doctor/date OR bare action verb (Buy/Call/Pay/Book/Renew/Submit) BEFORE read-only query trap!
   const isStandaloneNaturalTask =
-    /\b(appointment|dentist|doctor|meeting|checkup|interview|flight)\b/i.test(lower) &&
+    (/\b(appointment|dentist|doctor|meeting|checkup|interview|flight)\b/i.test(lower) ||
+      /^(buy|call|pay|submit|renew|finish|send|book|schedule|pick\s+up|visit|clean|order)\s+/i.test(lower)) &&
     !isQuestionPattern &&
     !/(do i have|any |show |list |what)/i.test(lower);
 
@@ -878,8 +879,10 @@ export const parseSingleCommand = (text = "", contextData = {}, convContext = nu
     };
   }
 
-  // D. GROCERY
-  const isGrocery = (/(grocery|groceries|shopping list)/i.test(lower) || /^(add|need|buy)\s+.*(to groceries|grocery list|to my grocery)/i.test(lower)) && (hasWriteActionVerb || /^(add|need|buy)\s+/i.test(lower));
+  // D. GROCERY (only when user explicitly mentions grocery / shopping list — bare "Buy milk tomorrow" goes to Tasks!)
+  const isGrocery =
+    /\b(to\s+(?:my\s+)?grocer(?:y|ies)|grocery\s+list|shopping\s+list)\b/i.test(lower) &&
+    (hasWriteActionVerb || /^(add|need|buy)\s+/i.test(lower));
   if (isGrocery) {
     const cleanListText = trimmed
       .replace(/add|to my grocery list|to groceries|to grocery|i need|buy/gi, "")
@@ -904,52 +907,61 @@ export const parseSingleCommand = (text = "", contextData = {}, convContext = nu
     };
   }
 
-  // E. HABIT
+  // E. HABIT (extracts target like "2L", frequency like "daily", clean Title Case name, category Health)
   const isHabit = /(habit|walked|workout|meditated|drank.*water|drink\s+.*water|exercise|gym|read.*pages|running|run|journaled)/i.test(lower) && !isQuestionPattern;
   if (isHabit) {
     const isExplicitCreate = /\b(add|create|new|start|build)\s+(?:a\s+|new\s+)?habit\b/i.test(lower);
-    let habitName = trimmed
-      .replace(/^(?:please\s+)?(?:add|create|new|start|build)\s+(?:a\s+|an\s+|new\s+)?habit:?\s*/i, "")
-      .replace(/\b(i|mark|complete|completed|did|today|tomorrow)\b/gi, "")
-      .replace(/\s+/g, " ")
-      .trim();
-
-    if (/\bwalk(ed|ing)?\b/i.test(habitName) && !isExplicitCreate) habitName = "Walking";
-    else if (/\bworkout|gym|exercise\b/i.test(habitName) && !isExplicitCreate) habitName = "Workout";
-    else if (/\bwater\b/i.test(habitName) && !/\d+\s*(?:l|ml|liters?|cups?|glasses?)/i.test(habitName)) habitName = "Drink Water";
-    else if (/\bmeditat(e|ed|ing|ion)\b/i.test(habitName) && !isExplicitCreate) habitName = "Meditation";
-    else if (!habitName) habitName = "Daily Habit";
-    else habitName = toTitleCase(habitName);
-
-    const existingHabits = contextData.habits || [];
-    const matched = !isExplicitCreate
-      ? existingHabits.find(
-          (h) => (h.name || "").toLowerCase() === habitName.toLowerCase()
-        )
-      : null;
+    const targetMatch = trimmed.match(/\b(\d+(?:\.\d+)?\s*(?:l|ml|liters?|litres?|glasses?|cups?|mins?|minutes?|hrs?|hours?|pages?|steps?|km))\b/i);
+    const target = targetMatch ? targetMatch[1].replace(/\s+/g, "").replace(/liters?|litres?/i, "L") : "";
 
     let frequency = "daily";
     if (/\bweekdays?\b/i.test(lower)) frequency = "weekdays";
     else if (/\bweekends?\b/i.test(lower)) frequency = "weekends";
 
-    console.log("[CommandCenter Router]", { input: trimmed, topIntent: "ACTION", entity: "HABIT", actionOrQuery: "ACTION", confidence: 0.88, finalRoute: "habitAction" });
+    let habitName = trimmed
+      .replace(/^(?:please\s+)?(?:add|create|new|start|build)\s+(?:a\s+|an\s+|new\s+)?habit:?\s*/i, "")
+      .replace(/\b(daily|every\s+day|everyday|weekdays?|weekends?|i|mark|complete|completed|did|today|tomorrow)\b/gi, "")
+      .replace(/\b\d+(?:\.\d+)?\s*(?:l|ml|liters?|litres?|glasses?|cups?|mins?|minutes?|hrs?|hours?|pages?|steps?|km)\b/gi, "")
+      .replace(/\s+/g, " ")
+      .trim();
+
+    if (/\bwalk(ed|ing)?\b/i.test(habitName) && !isExplicitCreate) habitName = "Walking";
+    else if (/\bworkout|gym|exercise\b/i.test(habitName) && !isExplicitCreate) habitName = "Workout";
+    else if (/\bwater\b/i.test(lower)) habitName = "Drink Water";
+    else if (/\bmeditat(e|ed|ing|ion)\b/i.test(habitName) && !isExplicitCreate) habitName = "Meditation";
+    else if (!habitName) habitName = "Daily Habit";
+    else habitName = toTitleCase(habitName);
+
+    const existingHabits = contextData.habits || [];
+    const matched = !isExplicitCreate && !/\b(daily|every\s+day|everyday)\b/i.test(lower) && !target
+      ? existingHabits.find(
+          (h) => (h.name || "").toLowerCase() === habitName.toLowerCase()
+        )
+      : null;
+
+    const category = /\b(water|walk|workout|gym|exercise|run|sleep|meditat|stretch|yoga|vitamins)\b/i.test(lower)
+      ? "Health"
+      : "Personal";
+
+    console.log("[CommandCenter Router]", { input: trimmed, topIntent: "ACTION", entity: "HABIT", actionOrQuery: "ACTION", confidence: 0.9, finalRoute: "habitAction" });
     return {
       type: "habit",
       intent: "HABIT_ACTION",
-      confidence: 0.88,
+      confidence: 0.9,
       entities: {
         habitName: matched ? matched.name : habitName,
         habitId: matched ? matched.id : null,
         isExisting: Boolean(matched),
         date: dateInfo.dateStr,
         frequency,
-        target: "",
+        target,
+        category,
         action: matched ? "complete" : "create",
       },
     };
   }
 
-  // F. REMINDER (also treated as task with time & category if it looks like an action reminder)
+  // F. REMINDER (also catches bare "Call parents Sunday 6pm")
   const isReminder = /^remind me/i.test(lower) || /\bremind me to\b/i.test(lower) || /\breminder\b/i.test(lower);
   if (isReminder && hasWriteActionVerb) {
     const title = cleanTitle(trimmed);

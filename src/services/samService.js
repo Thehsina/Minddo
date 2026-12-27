@@ -300,26 +300,27 @@ export async function processSamQuery({ message, chatHistory = [], contextData =
       },
       body: JSON.stringify({
         message: rawText,
-        chatHistory: (chatHistory || []).slice(-10),
+        chatHistory: (chatHistory || []).slice(-8),
         context,
+        userId: contextData.userId || null,
       }),
     });
 
     if (res.ok) {
       const data = await res.json();
-      if (data.success && data.data) {
+      if (data?.success && data?.data) {
         return {
-          source: "openai",
+          source: data.provider || "free_ai",
           ...data.data,
         };
       }
+      // Graceful silent fallback when free AI quota finishes or provider is unavailable
+      if (data?.fallback) {
+        console.debug("[Sam Service] Using instant local assistant engine.");
+      }
     }
-
-    if (res.status === 503 || res.status === 404) {
-      console.info("[Sam Service] Server endpoint unavailable or OPENAI_API_KEY unconfigured. Using local assistant engine.");
-    }
-  } catch (err) {
-    console.info("[Sam Service] Backend call skipped/fallback triggered:", err.message);
+  } catch {
+    console.debug("[Sam Service] Using instant local assistant engine.");
   }
 
   // Multi-turn follow-up completion (e.g. User: "Add doctor appointment" -> Sam: "When?" -> User: "January 7")

@@ -576,47 +576,8 @@ function generateDynamicCulinaryIngredients(dishName) {
 /**
  * Core AI Invoker with 1-Retry Guard and Anti-Substitution Protection
  */
-async function callAIModel(promptText, cleanName, servings) {
-  const geminiKey = typeof import.meta !== "undefined" && import.meta.env?.VITE_GEMINI_API_KEY;
-
-  // 1. Try Supabase Edge Function
-  if (isSupabaseConfigured && supabase?.functions) {
-    try {
-      const { data, error } = await supabase.functions.invoke("suggest-ingredients", {
-        body: { mealName: cleanName, servings, promptText },
-      });
-      if (!error && data) {
-        return data;
-      }
-    } catch (err) {
-      console.debug("[Meal AI] Supabase edge function call bypassed:", err);
-    }
-  }
-
-  // 2. Try Gemini API
-  if (geminiKey) {
-    try {
-      const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${geminiKey}`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            contents: [{ parts: [{ text: `${promptText}\nFood item: "${cleanName}" for ${servings} servings.` }] }],
-          }),
-        }
-      );
-      const json = await res.json();
-      const rawText = json?.candidates?.[0]?.content?.parts?.[0]?.text || "";
-      const match = rawText.match(/\{[\s\S]*\}/);
-      if (match) {
-        return JSON.parse(match[0]);
-      }
-    } catch (err) {
-      console.warn("[Meal AI] Gemini API call error:", err);
-    }
-  }
-
+async function callAIModel() {
+  // Backend free AI (/api/recipe) handles Gemini/Groq server-side; never read API keys in frontend bundle.
   return null;
 }
 
