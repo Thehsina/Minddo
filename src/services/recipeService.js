@@ -7,7 +7,7 @@
 //   5. Automatically saves every new AI recipe back to local + shared Supabase cache.
 // Never exposes API keys or technical config errors to users.
 
-import { supabase, isSupabaseConfigured } from "../supabase.js";
+import { supabase, isSupabaseConfigured, isLocalDemo } from "../supabase.js";
 import { findSeededRecipe } from "../data/seededRecipes.js";
 import { suggestIngredients } from "./aiIngredientService.js";
 
@@ -43,7 +43,7 @@ function writeLocalCache(cache) {
 }
 
 async function readSharedSupabaseCache(slug) {
-  if (!isSupabaseConfigured || !supabase || !slug) return null;
+  if (isLocalDemo() || !isSupabaseConfigured || !supabase || !slug) return null;
   try {
     const { data, error } = await supabase
       .from("recipe_cache")
@@ -76,7 +76,7 @@ async function readSharedSupabaseCache(slug) {
 }
 
 async function writeSharedSupabaseCache(slug, recipe) {
-  if (!isSupabaseConfigured || !supabase || !slug || !recipe || recipe.isApprox) return;
+  if (isLocalDemo() || !isSupabaseConfigured || !supabase || !slug || !recipe || recipe.isApprox) return;
   try {
     await supabase.from("recipe_cache").upsert(
       {

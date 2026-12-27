@@ -1,6 +1,7 @@
 // src/redux/mealsSlice.js
 import { createSlice } from "@reduxjs/toolkit";
-import { supabase, isSupabaseConfigured, getCurrentUser } from "../supabase.js";
+import { supabase, isSupabaseConfigured, getCurrentUser, isLocalDemo } from "../supabase.js";
+import { DEMO_KEYS } from "../demo/localDemoSeed.js";
 import { addItemFirestore } from "./grocerySlice.js";
 import { parseIngredient } from "../utils/groceryHelpers.js";
 
@@ -71,7 +72,7 @@ export default mealsSlice.reducer;
 // LocalStorage helpers
 export const readLocalMeals = () => {
   try {
-    const raw = localStorage.getItem("tm.meals");
+    const raw = localStorage.getItem(isLocalDemo() ? DEMO_KEYS.meals : "tm.meals");
     if (!raw) {
       return [];
     }
@@ -85,7 +86,7 @@ export const readLocalMeals = () => {
 
 export const writeLocalMeals = (meals) => {
   try {
-    localStorage.setItem("tm.meals", JSON.stringify(meals.map(normalizeMeal)));
+    localStorage.setItem(isLocalDemo() ? DEMO_KEYS.meals : "tm.meals", JSON.stringify(meals.map(normalizeMeal)));
   } catch (err) {
     console.error("Error writing local meals:", err);
   }
@@ -94,7 +95,7 @@ export const writeLocalMeals = (meals) => {
 // Async thunks
 export const fetchMealsFirestore = () => async (dispatch) => {
   try {
-    if (!isSupabaseConfigured) {
+    if (isLocalDemo() || !isSupabaseConfigured) {
       dispatch(setMeals(readLocalMeals()));
       return;
     }
@@ -142,7 +143,7 @@ export const addMealFirestore = (mealData) => async (dispatch, getState) => {
   dispatch(addMeal(newMeal));
   writeLocalMeals(getState().meals);
 
-  if (isSupabaseConfigured) {
+  if (!isLocalDemo() && isSupabaseConfigured) {
     try {
       const user = await getCurrentUser();
       if (user) {
@@ -171,7 +172,7 @@ export const updateMealFirestore = (mealData) => async (dispatch, getState) => {
   dispatch(updateMeal(mealData));
   writeLocalMeals(getState().meals);
 
-  if (isSupabaseConfigured) {
+  if (!isLocalDemo() && isSupabaseConfigured) {
     try {
       const user = await getCurrentUser();
       if (user) {
@@ -200,7 +201,7 @@ export const deleteMealFirestore = (mealId) => async (dispatch, getState) => {
   dispatch(deleteMeal(mealId));
   writeLocalMeals(getState().meals);
 
-  if (isSupabaseConfigured) {
+  if (!isLocalDemo() && isSupabaseConfigured) {
     try {
       const user = await getCurrentUser();
       if (user) {
@@ -216,7 +217,7 @@ export const toggleMealFavoriteFirestore = (mealId) => async (dispatch, getState
   dispatch(toggleMealFavorite(mealId));
   writeLocalMeals(getState().meals);
 
-  if (isSupabaseConfigured) {
+  if (!isLocalDemo() && isSupabaseConfigured) {
     try {
       const user = await getCurrentUser();
       if (user) {

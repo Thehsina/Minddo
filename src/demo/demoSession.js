@@ -1,68 +1,30 @@
 // src/demo/demoSession.js
-import { supabase, isSupabaseConfigured } from "../supabase.js";
-import { setTasks, fetchTasksFirestore } from "../redux/tasksSlice.js";
-import { setNotes, fetchNotesFirestore } from "../redux/notesSlice.js";
-import { setGrocery, fetchGroceryFirestore } from "../redux/grocerySlice.js";
-import { setHabitsState, fetchHabitsFirestore } from "../redux/habitsSlice.js";
-import { setMeals, fetchMealsFirestore } from "../redux/mealsSlice.js";
-import { setExpenses, fetchExpensesFirestore } from "../redux/expensesSlice.js";
-import { setProfile, setWeeklyGroceryBudget, fetchUserProfile } from "../redux/profileSlice.js";
+// 100% LOCAL-ONLY per-browser/session Demo Mode.
+// ZERO Supabase reads or writes for demo users — each visitor gets an isolated,
+// deterministic sandbox generated relative to today and reset cleanly on every fresh Explore Demo.
+
+import { setTasks } from "../redux/tasksSlice.js";
+import { setNotes } from "../redux/notesSlice.js";
+import { setGrocery } from "../redux/grocerySlice.js";
+import { setHabitsState } from "../redux/habitsSlice.js";
+import { setMeals } from "../redux/mealsSlice.js";
+import { setExpenses } from "../redux/expensesSlice.js";
+import { setProfile, setWeeklyGroceryBudget } from "../redux/profileSlice.js";
+import {
+  DEMO_LOCAL_USER,
+  buildLocalDemoSeed,
+  writeLocalDemoSeed,
+  readLocalDemoSlice,
+  clearAllLocalDemoData,
+} from "./localDemoSeed.js";
 
 export const DEMO_ACTIVE_KEY = "tm.demo.active";
 export const DEMO_LOCALE_STORAGE_KEY = "tm.demo.localePrefs";
 export const DEMO_VERSION_KEY = "tm.demo.seedVersion";
-export const DEMO_SEED_VERSION = "v2026-12-27";
-
-async function clearDemoIndexedDb() {
-  try {
-    if (typeof indexedDB === "undefined" || typeof indexedDB.databases !== "function") return;
-    const dbs = await indexedDB.databases();
-    for (const db of dbs || []) {
-      if (db?.name && /demo|minddo-demo/i.test(db.name)) {
-        indexedDB.deleteDatabase(db.name);
-      }
-    }
-  } catch {
-    // ignore IndexedDB errors in private browsing
-  }
-}
-
-function clearLocalSamCaches() {
-  try {
-    if (typeof localStorage === "undefined") return;
-    const keysToRemove = [
-      "tm.tasks",
-      "tm.habits",
-      "tm.grocery",
-      "tm.meals",
-      "tm.expenses",
-      "tm.notes",
-      "tm.reminders",
-      "tm.notifications",
-      DEMO_LOCALE_STORAGE_KEY,
-    ];
-    for (const k of keysToRemove) localStorage.removeItem(k);
-    Object.keys(localStorage).forEach((k) => {
-      if (k.startsWith("tm.sam_messages_") || k.startsWith("tm.demo.")) {
-        if (k !== DEMO_ACTIVE_KEY && k !== DEMO_VERSION_KEY) {
-          localStorage.removeItem(k);
-        }
-      }
-    });
-    if (typeof sessionStorage !== "undefined") {
-      sessionStorage.removeItem("minddo.reminderToast.shownKeys");
-      sessionStorage.removeItem("tm.demo.pendingDraft");
-    }
-  } catch {
-    // ignore storage errors
-  }
-}
+export const DEMO_SEED_VERSION = "local-v2026-12-27";
 
 export function getDemoCredentials() {
-  const env = typeof import.meta !== "undefined" && import.meta.env ? import.meta.env : {};
-  const email = (env.VITE_DEMO_EMAIL || "zara.williams@demo.mindo.app").trim();
-  const password = (env.VITE_DEMO_PASSWORD || "MindoDemo!2026").trim();
-  return { email, password };
+  return { email: DEMO_LOCAL_USER.email, password: "" };
 }
 
 export function isDemoMode() {
@@ -88,48 +50,73 @@ export function setDemoActive(active) {
 
 export function isDemoUser(user) {
   if (!user) return false;
+  if (user.isLocalDemo) return true;
   if (isDemoMode()) return true;
-  const { email } = getDemoCredentials();
-  return Boolean(user.email && email && user.email.toLowerCase() === email.toLowerCase());
+  return Boolean(user.email && user.email.toLowerCase() === DEMO_LOCAL_USER.email.toLowerCase());
 }
 
+function hydrateReduxFromSeed(dispatch, seed) {
+  if (!dispatch || !seed) return;
+  dispatch(setTasks(seed.tasks || []));
+  dispatch(setHabitsState({ habits: seed.habits || [], completions: seed.completions || [] }));
+  dispatch(setGrocery(seed.grocery || []));
+  dispatch(setMeals(seed.meals || []));
+  dispatch(setExpenses(seed.expenses || []));
+  dispatch(setNotes(seed.notes || []));
+  dispatch(setProfile(seed.profile || { full_name: "Zara Williams", email: DEMO_LOCAL_USER.email, avatar_url: "" }));
+  dispatch(setWeeklyGroceryBudget(seed.profile?.weekly_grocery_budget || 200));
+}
+
+/**
+ * Loads existing local demo session data into Redux (used on browser refresh while demo is active).
+ * Automatically resets cleanly if seed version changed or demo data is missing.
+ */
 export async function loadDemoDataFromSupabase(dispatch) {
-  if (!dispatch) return;
-  await Promise.allSettled([
-    dispatch(fetchUserProfile()),
-    dispatch(fetchTasksFirestore()),
-    dispatch(fetchNotesFirestore()),
-    dispatch(fetchGroceryFirestore()),
-    dispatch(fetchHabitsFirestore()),
-    dispatch(fetchMealsFirestore()),
-    dispatch(fetchExpensesFirestore()),
-  ]);
+  if (typeof localStorage === "undefined") return;
+  const savedVersion = localStorage.getItem(DEMO_VERSION_KEY);
+  const existingTasks = readLocalDemoSlice("tasks", null);
+
+  if (savedVersion !== DEMO_SEED_VERSION || !Array.isArray(existingTasks)) {
+    const freshSeed = buildLocalDemoSeed(new Date());
+    clearAllLocalDemoData();
+    writeLocalDemoSeed(freshSeed);
+    localStorage.setItem(DEMO_VERSION_KEY, DEMO_SEED_VERSION);
+    hydrateReduxFromSeed(dispatch, freshSeed);
+    return;
+  }
+
+  hydrateReduxFromSeed(dispatch, {
+    tasks: existingTasks,
+    habits: readLocalDemoSlice("habits", []),
+    completions: readLocalDemoSlice("completions", []),
+    grocery: readLocalDemoSlice("grocery", []),
+    meals: readLocalDemoSlice("meals", []),
+    expenses: readLocalDemoSlice("expenses", []),
+    notes: readLocalDemoSlice("notes", []),
+    profile: readLocalDemoSlice("profile", {
+      full_name: "Zara Williams",
+      email: DEMO_LOCAL_USER.email,
+      weekly_grocery_budget: 200,
+    }),
+  });
 }
 
+/**
+ * Starts a brand-new, clean, isolated LOCAL-ONLY demo session.
+ * Never connects to or reads/writes Supabase shared demo rows.
+ */
 export async function startSupabaseDemoSession(dispatch) {
-  if (!isSupabaseConfigured || !supabase) {
-    throw new Error(
-      "Supabase is not configured. Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY in your .env file."
-    );
+  clearAllLocalDemoData();
+  try {
+    if (typeof sessionStorage !== "undefined") {
+      sessionStorage.removeItem("minddo.reminderToast.shownKeys");
+    }
+  } catch {
+    // ignore
   }
 
-  const { email, password } = getDemoCredentials();
-  if (!email || !password) {
-    throw new Error("Demo credentials are missing. Set VITE_DEMO_EMAIL and VITE_DEMO_PASSWORD in .env.");
-  }
-
-  const { data, error } = await supabase.auth.signInWithPassword({ email, password });
-  if (error || !data?.session?.user) {
-    throw new Error(
-      error?.message ||
-        "Unable to sign into the Supabase demo account. Ensure the demo user exists in Supabase Auth."
-    );
-  }
-
-  // Always reset demo namespace cleanly before loading fresh deterministic demo state
-  clearLocalSamCaches();
-  await clearDemoIndexedDb();
-  resetReduxStoreForExit(dispatch);
+  const freshSeed = buildLocalDemoSeed(new Date());
+  writeLocalDemoSeed(freshSeed);
   setDemoActive(true);
   try {
     if (typeof localStorage !== "undefined") {
@@ -139,38 +126,19 @@ export async function startSupabaseDemoSession(dispatch) {
     // ignore
   }
 
-  // Try server-side atomic reset RPC (clears old demo tasks/habits/meals/grocery/Sam history on Supabase)
-  try {
-    const { error: rpcErr } = await supabase.rpc("reset_demo_account");
-    if (rpcErr) {
-      // Fallback: at minimum wipe demo Sam chat history directly if RPC isn't installed yet
-      await supabase.from("sam_messages").delete().eq("user_id", data.session.user.id);
-    }
-  } catch {
-    try {
-      await supabase.from("sam_messages").delete().eq("user_id", data.session.user.id);
-    } catch {
-      // non-fatal
-    }
-  }
-
-  await loadDemoDataFromSupabase(dispatch);
-
-  return data.session.user;
+  hydrateReduxFromSeed(dispatch, freshSeed);
+  return { ...DEMO_LOCAL_USER };
 }
 
 export function resetReduxStoreForExit(dispatch) {
   setDemoActive(false);
-  clearLocalSamCaches();
+  clearAllLocalDemoData();
   try {
-    if (typeof localStorage !== "undefined") {
-      localStorage.removeItem(DEMO_LOCALE_STORAGE_KEY);
-    }
     if (typeof sessionStorage !== "undefined") {
       sessionStorage.removeItem("minddo.reminderToast.shownKeys");
     }
   } catch {
-    // ignore storage errors
+    // ignore
   }
   if (!dispatch) return;
   dispatch(setTasks([]));

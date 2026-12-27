@@ -1,6 +1,7 @@
 // src/redux/expensesSlice.js
 import { createSlice } from "@reduxjs/toolkit";
-import { supabase, isSupabaseConfigured, getCurrentUser } from "../supabase.js";
+import { supabase, isSupabaseConfigured, getCurrentUser, isLocalDemo } from "../supabase.js";
+import { DEMO_KEYS } from "../demo/localDemoSeed.js";
 
 export const INCOME_CATEGORIES = [
   { id: "Salary", label: "Salary", emoji: "💼", color: "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20" },
@@ -112,7 +113,7 @@ export const mapExpenseToDb = (item = {}) => ({
 
 const readLocalExpenses = () => {
   try {
-    const raw = localStorage.getItem("tm.expenses");
+    const raw = localStorage.getItem(isLocalDemo() ? DEMO_KEYS.expenses : "tm.expenses");
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) ? parsed.map(normalizeExpenseItem) : [];
@@ -124,13 +125,13 @@ const readLocalExpenses = () => {
 
 const writeLocalExpenses = (items) => {
   const normalized = (items || []).map(normalizeExpenseItem);
-  localStorage.setItem("tm.expenses", JSON.stringify(normalized));
+  localStorage.setItem(isLocalDemo() ? DEMO_KEYS.expenses : "tm.expenses", JSON.stringify(normalized));
   return normalized;
 };
 
 export const fetchExpensesFirestore = () => async (dispatch) => {
   try {
-    if (!isSupabaseConfigured) {
+    if (isLocalDemo() || !isSupabaseConfigured) {
       dispatch(setExpenses(readLocalExpenses()));
       return;
     }
@@ -163,7 +164,7 @@ export const addExpenseFirestore = (item) => async (dispatch) => {
   dispatch(addExpense(itemWithTempId));
 
   try {
-    if (!isSupabaseConfigured) {
+    if (isLocalDemo() || !isSupabaseConfigured) {
       const newItem = normalizeExpenseItem({
         ...item,
         id: `expense-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`,
@@ -219,7 +220,7 @@ export const deleteExpenseFirestore = (id) => async (dispatch) => {
   dispatch(deleteExpense(id));
 
   try {
-    if (!isSupabaseConfigured) {
+    if (isLocalDemo() || !isSupabaseConfigured) {
       const items = writeLocalExpenses(readLocalExpenses().filter((i) => i.id !== id));
       dispatch(setExpenses(items));
       return;
@@ -248,7 +249,7 @@ export const updateExpenseFirestore = (item) => async (dispatch) => {
   dispatch(updateExpense(item));
 
   try {
-    if (!isSupabaseConfigured) {
+    if (isLocalDemo() || !isSupabaseConfigured) {
       const items = writeLocalExpenses(
         readLocalExpenses().map((i) => (i.id === item.id ? normalizeExpenseItem({ ...i, ...item }) : i))
       );

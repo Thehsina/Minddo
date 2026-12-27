@@ -1,4 +1,7 @@
 import { supabase, isSupabaseConfigured, getCurrentUser } from "../supabase.js";
+import { DEMO_KEYS } from "../demo/localDemoSeed.js";
+
+const isLocalDemoUser = (user) => Boolean(user?.isLocalDemo || user?.id === "demo-local-user");
 
 /**
  * Sam Chat History Persistence Service
@@ -32,7 +35,7 @@ export async function getOrCreateConversation() {
   const user = await getCurrentUser();
   if (!user) return null;
 
-  if (!isSupabaseConfigured || !supabase) {
+  if (isLocalDemoUser(user) || !isSupabaseConfigured || !supabase) {
     const localId = `local-conv-${user.id || "user"}`;
     return { id: localId, title: "Sam Chat", user_id: user.id || "local-user" };
   }
@@ -82,9 +85,9 @@ export async function fetchConversationMessages(conversationId) {
   const user = await getCurrentUser();
   if (!user) return [];
 
-  const localKey = `tm.sam_messages_${user.id || "local-user"}`;
+  const localKey = isLocalDemoUser(user) ? DEMO_KEYS.samMessages : `tm.sam_messages_${user.id || "local-user"}`;
 
-  if (!isSupabaseConfigured || !supabase) {
+  if (isLocalDemoUser(user) || !isSupabaseConfigured || !supabase) {
     const raw = localStorage.getItem(localKey);
     return raw ? JSON.parse(raw) : [];
   }
@@ -168,7 +171,7 @@ export async function saveMessage({ conversationId, role, content, intentType = 
     createdAt: nowIso,
   };
 
-  const localKey = `tm.sam_messages_${user.id || "local-user"}`;
+  const localKey = isLocalDemoUser(user) ? DEMO_KEYS.samMessages : `tm.sam_messages_${user.id || "local-user"}`;
   const saveToLocalCache = (msg) => {
     try {
       const existing = JSON.parse(localStorage.getItem(localKey) || "[]");
@@ -179,7 +182,7 @@ export async function saveMessage({ conversationId, role, content, intentType = 
     }
   };
 
-  if (!isSupabaseConfigured || !supabase) {
+  if (isLocalDemoUser(user) || !isSupabaseConfigured || !supabase) {
     saveToLocalCache(fallbackMessage);
     return fallbackMessage;
   }
@@ -262,7 +265,7 @@ export async function clearSamChat(conversationId) {
   const user = await getCurrentUser();
   if (!user) return;
 
-  if (isSupabaseConfigured && supabase) {
+  if (!isLocalDemoUser(user) && isSupabaseConfigured && supabase) {
     try {
       let query = supabase.from("sam_messages").delete().eq("user_id", user.id);
       const isRealUUID = (id) =>
@@ -279,6 +282,6 @@ export async function clearSamChat(conversationId) {
     }
   }
 
-  const localKey = `tm.sam_messages_${user.id || "local-user"}`;
+  const localKey = isLocalDemoUser(user) ? DEMO_KEYS.samMessages : `tm.sam_messages_${user.id || "local-user"}`;
   localStorage.removeItem(localKey);
 }

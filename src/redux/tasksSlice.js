@@ -1,6 +1,7 @@
 // src/redux/tasksSlice.js
 import { createSlice } from "@reduxjs/toolkit";
-import { supabase, isSupabaseConfigured, getCurrentUser } from "../supabase.js";
+import { supabase, isSupabaseConfigured, getCurrentUser, isLocalDemo } from "../supabase.js";
+import { DEMO_KEYS } from "../demo/localDemoSeed.js";
 
 const dedupeTasksById = (items = []) => {
   const seen = new Set();
@@ -123,7 +124,7 @@ const mapTaskToDb = (task) => ({
 
 const readLocalTasks = () => {
   try {
-    const raw = localStorage.getItem("tm.tasks");
+    const raw = localStorage.getItem(isLocalDemo() ? DEMO_KEYS.tasks : "tm.tasks");
     return raw ? JSON.parse(raw) : [];
   } catch (error) {
     console.error("Failed to read local tasks:", error);
@@ -132,12 +133,12 @@ const readLocalTasks = () => {
 };
 
 const writeLocalTasks = (tasks) => {
-  localStorage.setItem("tm.tasks", JSON.stringify(tasks));
+  localStorage.setItem(isLocalDemo() ? DEMO_KEYS.tasks : "tm.tasks", JSON.stringify(tasks));
 };
 
 export const fetchTasksFirestore = () => async (dispatch) => {
   try {
-    if (!isSupabaseConfigured) {
+    if (isLocalDemo() || !isSupabaseConfigured) {
       dispatch(setTasks(readLocalTasks()));
       return;
     }
@@ -167,7 +168,7 @@ export const fetchTasksFirestore = () => async (dispatch) => {
 };
 
 export const addTaskFirestore = (task) => async (dispatch) => {
-  if (!isSupabaseConfigured) {
+  if (isLocalDemo() || !isSupabaseConfigured) {
     const tasks = readLocalTasks();
     const newTask = {
       ...task,
@@ -221,7 +222,7 @@ export const addTaskFirestore = (task) => async (dispatch) => {
 };
 
 export const updateTaskFirestore = (task) => async (dispatch) => {
-  if (!isSupabaseConfigured) {
+  if (isLocalDemo() || !isSupabaseConfigured) {
     const localTasks = readLocalTasks();
     const tasks = localTasks.map((t) => (t.id === task.id ? { ...t, ...task } : t));
     writeLocalTasks(tasks);
@@ -258,7 +259,7 @@ export const toggleTaskFirestore = (task) => async (dispatch) => {
   const newCompleted = !task.completed;
   const newStatus = newCompleted ? "completed" : "todo";
 
-  if (!isSupabaseConfigured) {
+  if (isLocalDemo() || !isSupabaseConfigured) {
     const localTasks = readLocalTasks();
     const tasks = localTasks.map((t) => (t.id === task.id ? { ...t, completed: newCompleted, status: newStatus } : t));
     writeLocalTasks(tasks);
@@ -292,7 +293,7 @@ export const toggleTaskFirestore = (task) => async (dispatch) => {
 };
 
 export const deleteTaskFirestore = (id) => async (dispatch) => {
-  if (!isSupabaseConfigured) {
+  if (isLocalDemo() || !isSupabaseConfigured) {
     const localTasks = readLocalTasks();
     const tasks = localTasks.filter((t) => t.id !== id);
     writeLocalTasks(tasks);
@@ -328,7 +329,7 @@ export const deleteTaskFirestore = (id) => async (dispatch) => {
 export const updateTaskStatusFirestore = (taskId, status) => async (dispatch) => {
   const completed = status === "completed";
 
-  if (!isSupabaseConfigured) {
+  if (isLocalDemo() || !isSupabaseConfigured) {
     const tasks = readLocalTasks().map(t => t.id === taskId ? { ...t, status, completed } : t);
     writeLocalTasks(tasks);
     dispatch(updateTask({ id: taskId, status, completed }));

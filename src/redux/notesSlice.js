@@ -1,6 +1,7 @@
 // src/redux/notesSlice.js
 import { createSlice } from "@reduxjs/toolkit";
-import { supabase, isSupabaseConfigured, getCurrentUser } from "../supabase.js";
+import { supabase, isSupabaseConfigured, getCurrentUser, isLocalDemo } from "../supabase.js";
+import { DEMO_KEYS } from "../demo/localDemoSeed.js";
 import { normalizeAttachments } from "../utils/noteAttachments.js";
 
 const sanitizeNote = (note = {}) => ({
@@ -42,8 +43,8 @@ export default notesSlice.reducer;
 // Supabase functions
 export const fetchNotesFirestore = () => async dispatch => {
   try {
-    if (!isSupabaseConfigured) {
-      const localNotes = localStorage.getItem("tm.notes");
+    if (isLocalDemo() || !isSupabaseConfigured) {
+      const localNotes = localStorage.getItem(isLocalDemo() ? DEMO_KEYS.notes : "tm.notes");
       const notes = localNotes ? JSON.parse(localNotes) : [];
       dispatch(setNotes(notes));
       return;
@@ -80,8 +81,8 @@ export const addNoteFirestore = note => async dispatch => {
   dispatch(addNote(noteWithTempId));
   
   try {
-    if (!isSupabaseConfigured) {
-      const localNotes = localStorage.getItem("tm.notes");
+    if (isLocalDemo() || !isSupabaseConfigured) {
+      const localNotes = localStorage.getItem(isLocalDemo() ? DEMO_KEYS.notes : "tm.notes");
       const notes = localNotes ? JSON.parse(localNotes) : [];
       const newNote = {
         ...note,
@@ -90,7 +91,7 @@ export const addNoteFirestore = note => async dispatch => {
         createdAt: new Date().toISOString()
       };
       notes.push(newNote);
-      localStorage.setItem("tm.notes", JSON.stringify(notes));
+      localStorage.setItem(isLocalDemo() ? DEMO_KEYS.notes : "tm.notes", JSON.stringify(notes));
       dispatch(replaceNoteId({ tempId, realId: newNote.id }));
       return;
     }
@@ -150,11 +151,11 @@ export const deleteNoteFirestore = id => async dispatch => {
   }
   
   try {
-    if (!isSupabaseConfigured) {
-      const localNotes = localStorage.getItem("tm.notes");
+    if (isLocalDemo() || !isSupabaseConfigured) {
+      const localNotes = localStorage.getItem(isLocalDemo() ? DEMO_KEYS.notes : "tm.notes");
       let notes = localNotes ? JSON.parse(localNotes) : [];
       notes = notes.filter(n => n.id !== id);
-      localStorage.setItem("tm.notes", JSON.stringify(notes));
+      localStorage.setItem(isLocalDemo() ? DEMO_KEYS.notes : "tm.notes", JSON.stringify(notes));
       dispatch(deleteNote(id));
       return;
     }
@@ -181,11 +182,11 @@ export const updateNoteFirestore = note => async dispatch => {
   dispatch(updateNote({ id: note.id, heading: note.heading, description: note.description, attachments: note.attachments || [] }));
   
   try {
-    if (!isSupabaseConfigured) {
-      const localNotes = localStorage.getItem("tm.notes");
+    if (isLocalDemo() || !isSupabaseConfigured) {
+      const localNotes = localStorage.getItem(isLocalDemo() ? DEMO_KEYS.notes : "tm.notes");
       let notes = localNotes ? JSON.parse(localNotes) : [];
       notes = notes.map(n => n.id === note.id ? { ...n, heading: note.heading, description: note.description, attachments: normalizeAttachments(note.attachments || []) } : n);
-      localStorage.setItem("tm.notes", JSON.stringify(notes));
+      localStorage.setItem(isLocalDemo() ? DEMO_KEYS.notes : "tm.notes", JSON.stringify(notes));
       return;
     }
 

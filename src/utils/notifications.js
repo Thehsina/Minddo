@@ -10,18 +10,27 @@ export const STORAGE_KEYS = {
   demoNotifications: "tm.demo.notifications",
   settings: "tm.notificationSettings",
   reminders: "tm.reminders",
+  demoReminders: "minddo.demo.reminders",
   fired: "tm.notifications.fired",
+  demoFired: "minddo.demo.notifications.fired",
 };
 
-const getNotificationsKey = () => {
+const isDemoStorageActive = () => {
   try {
-    return typeof localStorage !== "undefined" && localStorage.getItem("tm.demo.active") === "true"
-      ? STORAGE_KEYS.demoNotifications
-      : STORAGE_KEYS.notifications;
+    return typeof localStorage !== "undefined" && localStorage.getItem("tm.demo.active") === "true";
   } catch {
-    return STORAGE_KEYS.notifications;
+    return false;
   }
 };
+
+const getNotificationsKey = () =>
+  isDemoStorageActive() ? STORAGE_KEYS.demoNotifications : STORAGE_KEYS.notifications;
+
+const getRemindersKey = () =>
+  isDemoStorageActive() ? STORAGE_KEYS.demoReminders : STORAGE_KEYS.reminders;
+
+const getFiredKey = () =>
+  isDemoStorageActive() ? STORAGE_KEYS.demoFired : STORAGE_KEYS.fired;
 
 const deduplicateNotificationsList = (items = []) => {
   const seen = new Set();
@@ -279,9 +288,9 @@ export const createReminderRecord = ({
   };
 };
 
-export const readReminders = () => safeRead(STORAGE_KEYS.reminders, []);
+export const readReminders = () => safeRead(getRemindersKey(), []);
 
-export const saveReminders = (items) => safeWrite(STORAGE_KEYS.reminders, items);
+export const saveReminders = (items) => safeWrite(getRemindersKey(), items);
 
 export const addReminderRecord = (reminder) => {
   const items = readReminders();
@@ -347,9 +356,9 @@ export const triggerBrowserNotification = (title, body) => {
 export const createSummaryNotification = ({ title, message, type = "daily-summary" }) =>
   normalizeNotification({ id: `summary-${Date.now()}`, type, title, message, scheduledAt: new Date().toISOString(), read: false });
 
-export const readFiredMap = () => safeRead(STORAGE_KEYS.fired, {});
+export const readFiredMap = () => safeRead(getFiredKey(), {});
 
-export const writeFiredMap = (items) => safeWrite(STORAGE_KEYS.fired, items);
+export const writeFiredMap = (items) => safeWrite(getFiredKey(), items);
 
 export const markFired = (key) => {
   const map = readFiredMap();

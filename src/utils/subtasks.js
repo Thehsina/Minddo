@@ -1,6 +1,9 @@
-import { getCurrentUser, isSupabaseConfigured, supabase } from "../supabase";
+import { getCurrentUser, isLocalDemo, isSupabaseConfigured, supabase } from "../supabase";
 
 const STORAGE_KEY = "tm.subtasks";
+const DEMO_STORAGE_KEY = "minddo.demo.subtasks";
+
+const getStorageKey = () => (isLocalDemo() ? DEMO_STORAGE_KEY : STORAGE_KEY);
 
 const normalizeSubtask = (subtask = {}) => ({
   id: subtask.id || subtask.task_id || `subtask-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
@@ -12,7 +15,7 @@ const normalizeSubtask = (subtask = {}) => ({
 
 const readLocalSubtasks = () => {
   try {
-    return JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}") || {};
+    return JSON.parse(localStorage.getItem(getStorageKey()) || "{}") || {};
   } catch (error) {
     console.warn("Unable to read local subtasks:", error);
     return {};
@@ -20,13 +23,13 @@ const readLocalSubtasks = () => {
 };
 
 const writeLocalSubtasks = (map) => {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(map));
+  localStorage.setItem(getStorageKey(), JSON.stringify(map));
 };
 
 export const fetchTaskSubtasks = async (taskId) => {
   if (!taskId) return [];
 
-  if (!isSupabaseConfigured) {
+  if (isLocalDemo() || !isSupabaseConfigured) {
     const localMap = readLocalSubtasks();
     return (localMap[taskId] || []).map(normalizeSubtask);
   }
@@ -59,7 +62,7 @@ export const createTaskSubtask = async (taskId, title) => {
   if (!taskId || !title?.trim()) return null;
   const cleanTitle = title.trim();
 
-  if (!isSupabaseConfigured) {
+  if (isLocalDemo() || !isSupabaseConfigured) {
     const localMap = readLocalSubtasks();
     const next = [
       ...(localMap[taskId] || []),
@@ -92,7 +95,7 @@ export const createTaskSubtask = async (taskId, title) => {
 export const toggleTaskSubtask = async (taskId, subtaskId, nextCompleted) => {
   if (!taskId || !subtaskId) return null;
 
-  if (!isSupabaseConfigured) {
+  if (isLocalDemo() || !isSupabaseConfigured) {
     const localMap = readLocalSubtasks();
     const next = (localMap[taskId] || []).map((item) =>
       item.id === subtaskId ? { ...item, completed: Boolean(nextCompleted) } : item
@@ -119,7 +122,7 @@ export const toggleTaskSubtask = async (taskId, subtaskId, nextCompleted) => {
 export const deleteTaskSubtask = async (taskId, subtaskId) => {
   if (!taskId || !subtaskId) return false;
 
-  if (!isSupabaseConfigured) {
+  if (isLocalDemo() || !isSupabaseConfigured) {
     const localMap = readLocalSubtasks();
     const next = (localMap[taskId] || []).filter((item) => item.id !== subtaskId);
     localMap[taskId] = next;

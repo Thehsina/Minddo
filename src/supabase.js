@@ -51,7 +51,28 @@ const parseSupabaseStoredUser = () => {
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+export const isLocalDemo = () => {
+  try {
+    return typeof localStorage !== "undefined" && localStorage.getItem("tm.demo.active") === "true";
+  } catch {
+    return false;
+  }
+};
+
 export const getCurrentUser = async () => {
+  // Local-only Demo Mode: return isolated local demo user without touching Supabase!
+  if (isLocalDemo()) {
+    return {
+      id: "demo-local-user",
+      email: "demo@minddo.local",
+      isLocalDemo: true,
+      user_metadata: {
+        display_name: "Zara",
+        full_name: "Zara Williams",
+      },
+    };
+  }
+
   if (!isSupabaseConfigured || !supabase) {
     const local = localStorage.getItem("tm.local_user");
     return local

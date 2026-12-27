@@ -1,6 +1,7 @@
 // src/redux/grocerySlice.js
 import { createSlice } from "@reduxjs/toolkit";
-import { supabase, isSupabaseConfigured, getCurrentUser } from "../supabase.js";
+import { supabase, isSupabaseConfigured, getCurrentUser, isLocalDemo } from "../supabase.js";
+import { DEMO_KEYS } from "../demo/localDemoSeed.js";
 
 const dedupeGrocery = (items = []) => {
   const seen = new Set();
@@ -99,7 +100,7 @@ const normalizeLocalGroceryArray = (items = []) => {
 
 const readLocalGrocery = () => {
   try {
-    const raw = localStorage.getItem("tm.grocery");
+    const raw = localStorage.getItem(isLocalDemo() ? DEMO_KEYS.grocery : "tm.grocery");
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     return normalizeLocalGroceryArray(parsed);
@@ -111,13 +112,13 @@ const readLocalGrocery = () => {
 
 const writeLocalGrocery = (items) => {
   const normalized = normalizeLocalGroceryArray(items);
-  localStorage.setItem("tm.grocery", JSON.stringify(normalized));
+  localStorage.setItem(isLocalDemo() ? DEMO_KEYS.grocery : "tm.grocery", JSON.stringify(normalized));
   return normalized;
 };
 
 export const fetchGroceryFirestore = () => async (dispatch) => {
   try {
-    if (!isSupabaseConfigured) {
+    if (isLocalDemo() || !isSupabaseConfigured) {
       dispatch(setGrocery(readLocalGrocery()));
       return;
     }
@@ -150,7 +151,7 @@ export const addItemFirestore = (item) => async (dispatch) => {
   dispatch(addItem(itemWithTempId));
 
   try {
-    if (!isSupabaseConfigured) {
+    if (isLocalDemo() || !isSupabaseConfigured) {
       const newItem = normalizeGroceryItem({
         ...item,
         id: `grocery-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`,
@@ -214,7 +215,7 @@ export const deleteItemFirestore = (id) => async (dispatch) => {
   }
 
   try {
-    if (!isSupabaseConfigured) {
+    if (isLocalDemo() || !isSupabaseConfigured) {
       const items = writeLocalGrocery(readLocalGrocery().filter((i) => i.id !== id));
       dispatch(setGrocery(items));
       return;
@@ -250,7 +251,7 @@ export const updateItemFirestore = (item) => async (dispatch) => {
   dispatch(updateItem(item));
 
   try {
-    if (!isSupabaseConfigured) {
+    if (isLocalDemo() || !isSupabaseConfigured) {
       const items = writeLocalGrocery(
         readLocalGrocery().map((i) => (i.id === item.id ? normalizeGroceryItem({ ...i, ...item }) : i))
       );

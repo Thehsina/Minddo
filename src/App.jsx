@@ -194,8 +194,8 @@ function AppContent() {
               <Route path="/meal-planner" element={<MealPlannerPage />} />
               <Route path="/expenses" element={<ExpensesPage />} />
               <Route path="/money" element={<ExpensesPage />} />
-              <Route path="/command-center" element={<CommandCenterPage />} />
-              <Route path="/sam" element={<CommandCenterPage />} />
+              <Route path="/command-center" element={<ErrorBoundary><CommandCenterPage /></ErrorBoundary>} />
+              <Route path="/sam" element={<ErrorBoundary><CommandCenterPage /></ErrorBoundary>} />
               <Route path="/settings" element={<SettingsPage />} />
               <Route path="/profile" element={<ProfilePage />} />
               <Route path="/brain-dump" element={<BrainDumpPage />} />

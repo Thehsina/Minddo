@@ -1,6 +1,7 @@
 // src/redux/habitsSlice.js
 import { createSlice } from "@reduxjs/toolkit";
-import { supabase, isSupabaseConfigured, getCurrentUser } from "../supabase.js";
+import { supabase, isSupabaseConfigured, getCurrentUser, isLocalDemo } from "../supabase.js";
+import { DEMO_KEYS } from "../demo/localDemoSeed.js";
 import { addNotification, addReminderRecord, createReminderRecord } from "../utils/notifications.js";
 import { formatLocalDate } from "../utils/dateUtils.js";
 
@@ -79,10 +80,24 @@ const habitsSlice = createSlice({
     },
     addHabit: (state, action) => {
       const normalized = normalizeHabit(action.payload);
-      const exists = state.habits.some(
+      const existingIdx = state.habits.findIndex(
         (h) => h.id === normalized.id || h.name.trim().toLowerCase() === normalized.name.trim().toLowerCase()
       );
-      if (!exists) state.habits.push(normalized);
+      if (existingIdx === -1) {
+        state.habits.push(normalized);
+      } else if (action.payload?.allowDuplicate) {
+        state.habits.push({
+          ...normalized,
+          id: `habit-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        });
+      } else if (normalized.target) {
+        // Update target/frequency on matching habit so Sam's extracted target is never silently dropped!
+        state.habits[existingIdx] = normalizeHabit({
+          ...state.habits[existingIdx],
+          target: normalized.target,
+          frequency: normalized.frequency || state.habits[existingIdx].frequency,
+        });
+      }
     },
     updateHabit: (state, action) => {
       const idx = state.habits.findIndex((h) => h.id === action.payload.id);
@@ -157,15 +172,17 @@ export default habitsSlice.reducer;
 // LocalStorage helpers
 export const readLocalHabits = () => {
   try {
-    const habitsRaw = localStorage.getItem("tm.habits");
-    const compsRaw = localStorage.getItem("tm.habit_completions");
+    const demo = isLocalDemo();
+    const habitsKey = demo ? DEMO_KEYS.habits : "tm.habits";
+    const compsKey = demo ? DEMO_KEYS.completions : "tm.habit_completions";
+    const habitsRaw = localStorage.getItem(habitsKey);
+    const compsRaw = localStorage.getItem(compsKey);
 
     if (!habitsRaw) {
-      // Return default demo habits & completions
       const demoHabits = DEFAULT_DEMO_HABITS.map(normalizeHabit);
       const demoComps = buildDemoCompletions().map(normalizeCompletion);
-      localStorage.setItem("tm.habits", JSON.stringify(demoHabits));
-      localStorage.setItem("tm.habit_completions", JSON.stringify(demoComps));
+      localStorage.setItem(habitsKey, JSON.stringify(demoHabits));
+      localStorage.setItem(compsKey, JSON.stringify(demoComps));
       return { habits: demoHabits, completions: demoComps };
     }
 
@@ -180,8 +197,9 @@ export const readLocalHabits = () => {
 
 export const writeLocalHabits = (habits, completions) => {
   try {
-    localStorage.setItem("tm.habits", JSON.stringify(habits.map(normalizeHabit)));
-    localStorage.setItem("tm.habit_completions", JSON.stringify(completions.map(normalizeCompletion)));
+    const demo = isLocalDemo();
+    localStorage.setItem(demo ? DEMO_KEYS.habits : "tm.habits", JSON.stringify(habits.map(normalizeHabit)));
+    localStorage.setItem(demo ? DEMO_KEYS.completions : "tm.habit_completions", JSON.stringify(completions.map(normalizeCompletion)));
   } catch (err) {
     console.error("Error writing local habits:", err);
   }
@@ -190,7 +208,7 @@ export const writeLocalHabits = (habits, completions) => {
 // Async thunks
 export const fetchHabitsFirestore = () => async (dispatch, getState) => {
   try {
-    if (!isSupabaseConfigured) {
+    if (isLocalDemo() || !isSupabaseConfigured) {
       const local = readLocalHabits();
       dispatch(setHabitsState(local));
       return;
@@ -256,8 +274,23 @@ export const fetchHabitsFirestore = () => async (dispatch, getState) => {
 };
 
 export const addHabitFirestore = (habitData) => async (dispatch, getState) => {
-  const newHabit = normalizeHabit(habitData);
-  dispatch(addHabit(newHabit));
+  const allowDuplicate = Boolean(habitData?.allowDuplicate);
+  const existingBefore = (getState().habits?.habits || []).find(
+    (h) =>
+      h &&
+      (h.id === habitData?.id ||
+        String(h.name || "").trim().toLowerCase() === String(habitData?.name || "").trim().toLowerCase())
+  );
+
+  const newHabit = normalizeHabit({
+    ...habitData,
+    id:
+      allowDuplicate && existingBefore
+        ? `habit-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+        : habitData?.id,
+  });
+
+  dispatch(addHabit({ ...newHabit, allowDuplicate }));
 
   // Handle optional reminder integration
   if (newHabit.reminderTime) {
@@ -287,23 +320,36 @@ export const addHabitFirestore = (habitData) => async (dispatch, getState) => {
   const state = getState().habits;
   writeLocalHabits(state.habits, state.completions);
 
-  if (isSupabaseConfigured) {
+  if (!isLocalDemo() && isSupabaseConfigured) {
     try {
       const user = await getCurrentUser();
       if (user) {
-        await supabase.from("habits").insert([
-          {
-            id: newHabit.id,
-            user_id: user.id,
-            name: newHabit.name,
-            icon: newHabit.icon,
-            frequency: newHabit.frequency,
-            custom_days: newHabit.customDays,
-            target: newHabit.target,
-            reminder_time: newHabit.reminderTime,
-            paused: newHabit.paused,
-          },
-        ]);
+        if (existingBefore && !allowDuplicate) {
+          const { error } = await supabase
+            .from("habits")
+            .update({
+              frequency: newHabit.frequency || existingBefore.frequency,
+              target: newHabit.target || existingBefore.target || "",
+            })
+            .eq("id", existingBefore.id)
+            .eq("user_id", user.id);
+          if (error) console.error("Supabase update duplicate habit error:", error);
+        } else {
+          const { error } = await supabase.from("habits").insert([
+            {
+              id: newHabit.id,
+              user_id: user.id,
+              name: newHabit.name,
+              icon: newHabit.icon,
+              frequency: newHabit.frequency,
+              custom_days: newHabit.customDays,
+              target: newHabit.target,
+              reminder_time: newHabit.reminderTime,
+              paused: newHabit.paused,
+            },
+          ]);
+          if (error) console.error("Supabase insert habit error:", error);
+        }
       }
     } catch (err) {
       console.error("Supabase insert habit error:", err);
@@ -316,11 +362,11 @@ export const updateHabitFirestore = (habitData) => async (dispatch, getState) =>
   const state = getState().habits;
   writeLocalHabits(state.habits, state.completions);
 
-  if (isSupabaseConfigured) {
+  if (!isLocalDemo() && isSupabaseConfigured) {
     try {
       const user = await getCurrentUser();
       if (user) {
-        await supabase
+        const { error } = await supabase
           .from("habits")
           .update({
             name: habitData.name,
@@ -333,6 +379,7 @@ export const updateHabitFirestore = (habitData) => async (dispatch, getState) =>
           })
           .eq("id", habitData.id)
           .eq("user_id", user.id);
+        if (error) console.error("Supabase update habit error:", error);
       }
     } catch (err) {
       console.error("Supabase update habit error:", err);
@@ -345,7 +392,7 @@ export const deleteHabitFirestore = (habitId) => async (dispatch, getState) => {
   const state = getState().habits;
   writeLocalHabits(state.habits, state.completions);
 
-  if (isSupabaseConfigured) {
+  if (!isLocalDemo() && isSupabaseConfigured) {
     try {
       const user = await getCurrentUser();
       if (user) {
@@ -364,7 +411,7 @@ export const toggleHabitCompletionFirestore = (habitId, date, progressValue) => 
   const state = getState().habits;
   writeLocalHabits(state.habits, state.completions);
 
-  if (isSupabaseConfigured) {
+  if (!isLocalDemo() && isSupabaseConfigured) {
     try {
       const user = await getCurrentUser();
       if (user) {

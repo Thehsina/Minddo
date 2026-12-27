@@ -262,7 +262,7 @@ export default function GroceryList() {
     dispatch(fetchGroceryFirestore());
     dispatch(fetchExpensesFirestore());
 
-    if (!isSupabaseConfigured || !supabase) return;
+    if (isLocalDemo() || !isSupabaseConfigured || !supabase) return;
 
     // 2. Subscribe to INSERT, UPDATE, and DELETE changes on the grocery table
     const channel = supabase

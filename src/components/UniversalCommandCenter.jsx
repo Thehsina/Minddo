@@ -36,7 +36,7 @@ import { addTaskFirestore, deleteTaskFirestore, toggleTaskFirestore } from "../r
 import { addExpenseFirestore, deleteExpenseFirestore } from "../redux/expensesSlice";
 import { addItemFirestore, deleteItemFirestore } from "../redux/grocerySlice";
 import { addMealFirestore, updateMealFirestore, deleteMealFirestore } from "../redux/mealsSlice";
-import { addHabitFirestore, toggleHabitCompletion, deleteHabitFirestore } from "../redux/habitsSlice";
+import { addHabitFirestore, updateHabitFirestore, toggleHabitCompletion, deleteHabitFirestore } from "../redux/habitsSlice";
 import { addNoteFirestore, deleteNoteFirestore } from "../redux/notesSlice";
 import { createReminderRecord, addReminderRecord, addNotification, readReminders } from "../utils/notifications";
 import { isSameCalendarDate, getWeekdayName, getStartOfWeek, toZonedIsoString } from "../utils/dateUtils";
@@ -158,13 +158,20 @@ export default function UniversalCommandCenter({ compact = false, onSaveSuccess 
     const norm = (s) => String(s || "").trim().toLowerCase();
     if (res.type === "task" && e.title) {
       const q = norm(e.title);
-      const hit = tasks.find((t) => !t.completed && (norm(t.title) === q || (q.length >= 4 && (norm(t.title).includes(q) || q.includes(norm(t.title))))));
+      const safeTasks = Array.isArray(tasks) ? tasks : [];
+      const hit = safeTasks.find(
+        (t) =>
+          t &&
+          !t.completed &&
+          (norm(t.title) === q || (q.length >= 4 && (norm(t.title).includes(q) || q.includes(norm(t.title)))))
+      );
       return hit ? hit.title : null;
     }
     if (res.type === "habit" && e.action !== "complete" && (e.habitName || e.name)) {
       const q = norm(e.habitName || e.name);
-      const allH = habitsState.habits || [];
+      const allH = Array.isArray(habitsState?.habits) ? habitsState.habits : [];
       const hit = allH.find((h) => {
+        if (!h) return false;
         const hn = norm(h.name);
         return hn === q || (q.length >= 4 && (hn.includes(q) || q.includes(hn))) || (q.includes("water") && hn.includes("water"));
       });
@@ -172,17 +179,20 @@ export default function UniversalCommandCenter({ compact = false, onSaveSuccess 
     }
     if (res.type === "grocery") {
       const list = Array.isArray(e.items) ? e.items : [e.name].filter(Boolean);
+      const safeGrocery = Array.isArray(grocery) ? grocery : [];
       for (const rawItem of list) {
         const q = norm(rawItem);
-        const hit = grocery.find((g) => !g.completed && norm(g.name) === q);
+        const hit = safeGrocery.find((g) => g && !g.completed && norm(g.name) === q);
         if (hit) return hit.name;
       }
       return null;
     }
     if (res.type === "expense" && e.title && e.amount !== undefined) {
       const q = norm(e.title);
-      const hit = expenses.find(
+      const safeExpenses = Array.isArray(expenses) ? expenses : [];
+      const hit = safeExpenses.find(
         (x) =>
+          x &&
           norm(x.description || x.title) === q &&
           Number(x.amount) === Number(e.amount) &&
           String(x.date || "").slice(0, 10) === String(e.date || getToday()).slice(0, 10)
@@ -587,6 +597,11 @@ export default function UniversalCommandCenter({ compact = false, onSaveSuccess 
           }
 
           case "CREATE_HABIT": {
+            const cleanName = String(entities.habitName || entities.name || "Daily Habit").trim();
+            const cleanFreq = String(entities.frequency || "daily");
+            const cleanTarget = String(entities.target || "").trim();
+            const habitList = Array.isArray(habitsState?.habits) ? habitsState.habits : [];
+
             if (entities.action === "complete" && entities.habitId) {
               await dispatch(
                 toggleHabitCompletion({
@@ -594,17 +609,44 @@ export default function UniversalCommandCenter({ compact = false, onSaveSuccess 
                   date: entities.date || getToday(),
                 })
               );
-              summaryParts.push(`Completed habit "${entities.habitName || entities.name}"`);
+              summaryParts.push(`Completed habit "${cleanName}"`);
             } else {
-              await dispatch(
-                addHabitFirestore({
-                  name: entities.habitName || entities.name || "Daily Habit",
-                  icon: entities.icon || "🎯",
-                  frequency: entities.frequency || "daily",
-                  target: entities.target || "",
-                })
+              const exactExisting = habitList.find(
+                (h) => h && String(h.name || "").trim().toLowerCase() === cleanName.toLowerCase()
               );
-              summaryParts.push(`Habit "${entities.habitName || entities.name}"`);
+              if (exactExisting && !item.allowDuplicate) {
+                await dispatch(
+                  updateHabitFirestore({
+                    ...exactExisting,
+                    frequency: cleanFreq,
+                    target: cleanTarget || exactExisting.target || "",
+                  })
+                );
+                summaryParts.push(
+                  `Updated habit "${exactExisting.name}"${cleanTarget ? ` · ${cleanTarget}` : ""} (${cleanFreq})`
+                );
+              } else {
+                await dispatch(
+                  addHabitFirestore({
+                    name: cleanName,
+                    icon: entities.icon || (cleanName.toLowerCase().includes("water") ? "💧" : "🎯"),
+                    frequency: cleanFreq,
+                    customDays:
+                      cleanFreq === "weekdays"
+                        ? ["Mon", "Tue", "Wed", "Thu", "Fri"]
+                        : cleanFreq === "weekends"
+                        ? ["Sat", "Sun"]
+                        : ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
+                    target: cleanTarget,
+                    reminderTime: "",
+                    paused: false,
+                    allowDuplicate: Boolean(item.allowDuplicate),
+                  })
+                );
+                summaryParts.push(
+                  `${item.allowDuplicate ? "Added new habit" : "Habit"} "${cleanName}"${cleanTarget ? ` · ${cleanTarget}` : ""} (${cleanFreq})`
+                );
+              }
             }
             savedCount++;
             break;

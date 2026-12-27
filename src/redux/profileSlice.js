@@ -1,6 +1,7 @@
 // src/redux/profileSlice.js
 import { createSlice, createAsyncThunk } from "@reduxjs/toolkit";
-import { supabase, isSupabaseConfigured, getCurrentUser } from "../supabase.js";
+import { supabase, isSupabaseConfigured, getCurrentUser, isLocalDemo } from "../supabase.js";
+import { DEMO_KEYS } from "../demo/localDemoSeed.js";
 
 const isMissingProfileTable = (err) => {
   const message = String(err?.message || "");
@@ -17,6 +18,16 @@ export const fetchUserProfile = createAsyncThunk(
   "profile/fetchUserProfile",
   async (_, { rejectWithValue }) => {
     try {
+      if (isLocalDemo()) {
+        const raw = localStorage.getItem(DEMO_KEYS.profile);
+        const p = raw ? JSON.parse(raw) : {};
+        return {
+          full_name: p.full_name || "Zara Williams",
+          email: p.email || "demo@minddo.local",
+          avatar_url: p.avatar_url || "",
+          weekly_grocery_budget: Number(p.weekly_grocery_budget) || 200,
+        };
+      }
       if (!isSupabaseConfigured || !supabase) {
         const localProfile = localStorage.getItem("tm.profile");
         const p = localProfile ? JSON.parse(localProfile) : {};
@@ -116,7 +127,7 @@ export const saveUserProfile = createAsyncThunk(
       }
 
       // 2. Persist to Supabase if configured
-      if (isSupabaseConfigured && supabase) {
+      if (!isLocalDemo() && isSupabaseConfigured && supabase) {
         const user = await getCurrentUser();
         if (user) {
           // A) Update auth metadata (persists with user login session)
@@ -198,7 +209,7 @@ const profileSlice = createSlice({
       try {
         localStorage.setItem("tm.weekly_grocery_budget", String(val));
       } catch (_) {}
-      if (isSupabaseConfigured && supabase) {
+      if (!isLocalDemo() && isSupabaseConfigured && supabase) {
         getCurrentUser()
           .then((user) => {
             if (user?.id) {

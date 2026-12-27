@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useEffect, useState, useCallback } from "react";
 import { supabase, isSupabaseConfigured, getCurrentUser } from "./supabase";
-import { isDemoUser, setDemoActive } from "./demo/demoSession";
+import { isDemoUser, setDemoActive, isDemoMode as isDemoModeLocal } from "./demo/demoSession";
 
 const AuthContext = createContext({
   user: null,
@@ -47,6 +47,10 @@ export function AuthProvider({ children }) {
       const { data } = supabase.auth.onAuthStateChange((_event, session) => {
         if (active) {
           const nextUser = session?.user ?? null;
+          // Do not let a null Supabase session overwrite an active local-only demo session!
+          if (!nextUser && isDemoModeLocal()) {
+            return;
+          }
           setUser(nextUser);
           if (!nextUser) {
             setDemoActive(false);
@@ -66,8 +70,7 @@ export function AuthProvider({ children }) {
 
   const signOut = useCallback(async () => {
     setDemoActive(false);
-    if (!isSupabaseConfigured || !supabase) {
-      localStorage.removeItem("tm.local_user");
+    if (isDemoModeLocal() || !isSupabaseConfigured || !supabase) {
       setUser(null);
       return;
     }
