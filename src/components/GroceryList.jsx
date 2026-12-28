@@ -243,6 +243,7 @@ export default function GroceryList() {
   const [editName, setEditName] = useState("");
   const [editQuantity, setEditQuantity] = useState("");
   const [confirmDelete, setConfirmDelete] = useState(null);
+  const [duplicateNotice, setDuplicateNotice] = useState("");
   const newItemInputRef = useRef(null);
 
   useEffect(() => {
@@ -392,6 +393,15 @@ export default function GroceryList() {
     if (!trimmedName) return;
 
     const labelToUse = bucketLabel.trim() || defaultBucketLabel(listType);
+    const existsInList = currentListItems.some(
+      (i) => i && String(i.name || "").trim().toLowerCase() === trimmedName.toLowerCase()
+    );
+    if (existsInList) {
+      setDuplicateNotice(`"${trimmedName}" is already in this list — added anyway.`);
+      window.setTimeout(() => setDuplicateNotice(""), 3500);
+    } else {
+      setDuplicateNotice("");
+    }
 
     dispatch(
       addItemFirestore({
@@ -600,6 +610,16 @@ export default function GroceryList() {
                 </button>
               )}
             </div>
+
+            {duplicateNotice && (
+              <div
+                role="status"
+                aria-live="polite"
+                className="mb-2 rounded-xl border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-900 dark:border-amber-600/40 dark:bg-amber-950/30 dark:text-amber-200"
+              >
+                {duplicateNotice}
+              </div>
+            )}
 
             {filteredGroups.length === 0 ? (
               <EmptyState

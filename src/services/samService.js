@@ -1,4 +1,4 @@
-import { parseUniversalCommand, parseNaturalDate, parseTime, parseAmount } from "./commandParserService";
+import { parseUniversalCommand, parseNaturalDate, parseTime, parseAmount, splitMultiCommands } from "./commandParserService";
 import { getWeekdayName } from "../utils/dateUtils";
 import { formatMoney } from "../utils/localeData";
 import { getRecipeForDish } from "./recipeService";
@@ -426,6 +426,90 @@ export async function processSamQuery({ message, chatHistory = [], contextData =
         requiresConfirmation: false,
         confirmationPrompt: null,
         actions: [],
+      };
+    }
+  }
+
+  // Multi-intent splitter: if the user sends 2+ distinct clauses (separated by " + ", ";", newlines, etc.),
+  // parse EACH clause independently so e.g.:
+  //   "doctor task + pasta recipe meal tomorrow dinner + stretch habit daily + snack expense AED2"
+  // produces 4 separate editable preview cards (Task, Meal, Habit, Expense) and attaches a recipe card if requested!
+  const multiClauses = /\s+\+\s+|;|\n/.test(rawText) ? splitMultiCommands(rawText) : [];
+  if (multiClauses.length >= 2) {
+    const collectedActions = [];
+    let attachedRecipe = null;
+    for (const clause of multiClauses) {
+      const subResults = parseUniversalCommand(
+        clause,
+        {
+          habits: context.habits,
+          completions: context.completions,
+          tasks: context.tasks,
+          grocery: context.grocery,
+          meals: context.meals,
+          expenses: context.expenses,
+          notes: context.notes,
+          currency: context.currency,
+          locale: context.locale,
+          today: context.today,
+          timezone: context.timezone,
+          nowTime: contextData.nowTime,
+        },
+        []
+      );
+      for (const act of subResults || []) {
+        if (!act || act.type === "query") continue;
+        const t = (act.type || "").toLowerCase();
+        let actionType = "CREATE_TASK";
+        if (t === "expense" || t === "income") actionType = "CREATE_EXPENSE";
+        else if (t === "meal") actionType = "CREATE_MEAL";
+        else if (t === "grocery") actionType = "CREATE_GROCERY";
+        else if (t === "habit") actionType = "CREATE_HABIT";
+        else if (t === "note") actionType = "CREATE_NOTE";
+        else if (t === "reminder") actionType = "CREATE_REMINDER";
+
+        const entities = { ...(act.entities || {}) };
+        // Clean stray "recipe"/"meal" word from meal title & attach recipe preview if requested
+        if (actionType === "CREATE_MEAL" && entities.mealName) {
+          const wantsRecipeCard = /\brecipe\b/i.test(clause);
+          entities.mealName = String(entities.mealName)
+            .replace(/^(?:add|create|make|cook|plan|log)\s+/i, "")
+            .replace(/\b(?:recipe|meal)\b/gi, "")
+            .replace(/\s+/g, " ")
+            .trim();
+          if (wantsRecipeCard && entities.mealName && !attachedRecipe) {
+            const rec = await getRecipeForDish(entities.mealName, 2, { userId: contextData.userId || null });
+            if (rec && rec.ingredients?.length > 0) {
+              attachedRecipe = rec;
+              entities.ingredients = rec.ingredients;
+              entities.mealName = rec.dishName || entities.mealName;
+            }
+          }
+        }
+        // Clean trailing "task" word if user wrote "doctor task"
+        if (actionType === "CREATE_TASK" && entities.title) {
+          entities.title = String(entities.title)
+            .replace(/^(?:add|create|remind\s+me(?:\s+to)?)\s+/i, "")
+            .replace(/\s+task$/i, "")
+            .trim();
+        }
+        // Default task due date to today in multi-intent bundle only when missing so user sees editable date
+        if (actionType === "CREATE_TASK" && !entities.dueDate) {
+          entities.dueDate = context.today;
+        }
+        collectedActions.push({ type: actionType, entities, rawItem: act });
+      }
+    }
+
+    if (collectedActions.length >= 2) {
+      return {
+        source: "local",
+        replyText: `I found ${collectedActions.length} items in your message. Review each card and tap Confirm to save all:`,
+        intentType: "brain_dump",
+        requiresConfirmation: true,
+        confirmationPrompt: "Review and edit each item before saving:",
+        recipe: attachedRecipe,
+        actions: collectedActions,
       };
     }
   }

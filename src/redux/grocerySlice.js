@@ -35,11 +35,24 @@ const grocerySlice = createSlice({
     addItem: (state, action) => {
       const normalized = normalizeGroceryItem(action.payload);
       const existsIndex = state.findIndex((i) => i.id === normalized.id);
-      if (existsIndex === -1) {
-        state.push(normalized);
-      } else {
+      if (existsIndex !== -1) {
         state[existsIndex] = normalized;
+        return;
       }
+      // If a real DB row arrives via realtime INSERT matching an optimistic temp row, replace it cleanly
+      if (!String(normalized.id).startsWith("temp-")) {
+        const tempIndex = state.findIndex(
+          (i) =>
+            String(i.id).startsWith("temp-") &&
+            i.name.trim().toLowerCase() === normalized.name.trim().toLowerCase() &&
+            (i.listType || "weekly") === (normalized.listType || "weekly")
+        );
+        if (tempIndex !== -1) {
+          state[tempIndex] = normalized;
+          return;
+        }
+      }
+      state.push(normalized);
     },
     deleteItem: (state, action) => state.filter((i) => i.id !== action.payload),
     updateItem: (state, action) => {
@@ -50,6 +63,10 @@ const grocerySlice = createSlice({
     },
     replaceItemId: (state, action) => {
       const { tempId, realId } = action.payload;
+      const realExists = state.some((i) => i.id === realId);
+      if (realExists) {
+        return state.filter((i) => i.id !== tempId);
+      }
       const item = state.find((i) => i.id === tempId);
       if (item) item.id = realId;
     },
@@ -209,8 +226,8 @@ export const addItemFirestore = (item) => async (dispatch) => {
 };
 
 export const deleteItemFirestore = (id) => async (dispatch) => {
+  dispatch(deleteItem(id));
   if (id.startsWith("temp-")) {
-    dispatch(deleteItem(id));
     return;
   }
 

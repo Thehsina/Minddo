@@ -188,7 +188,7 @@ export const parseTime = (text = "", returnNullIfMissing = false) => {
   return returnNullIfMissing ? "" : "09:00";
 };
 
-const CURRENCY_TOKEN_REGEX = /\b(aed|inr|sar|qar|kwd|omr|bhd|pkr|bdt|php|gbp|usd|cad|aud|eur|sgd|myr|idr|jpy|krw|cny|zar|ngn|kes|brl|mxn|dhs|dirhams?|rupees?|rs|dollars?|pounds?|euros?)\b|([₹$£€₱৳¥₩₺])/i;
+const CURRENCY_TOKEN_REGEX = /(?:^|[^a-z])(aed|inr|sar|qar|kwd|omr|bhd|pkr|bdt|php|gbp|usd|cad|aud|eur|sgd|myr|idr|jpy|krw|cny|zar|ngn|kes|brl|mxn|dhs|dirhams?|rupees?|rs|dollars?|pounds?|euros?)(?=\s*\d|\b)|([₹$£€₱৳¥₩₺])/i;
 
 export const parseCurrencyCode = (text = "", fallbackCurrency = "AED") => {
   const m = (text || "").match(CURRENCY_TOKEN_REGEX);
@@ -340,14 +340,21 @@ const splitCommaTaskList = (text = "") => {
 };
 
 export const splitMultiCommands = (rawText = "") => {
-  const lines = String(rawText || "").split(/\n+/).map((l) => l.trim()).filter(Boolean);
-  const clauses = [];
+  const input = String(rawText || "").trim();
+  if (!input) return [];
 
-  for (const line of lines) {
-    clauses.push(...splitCommaTaskList(line));
+  // Split first on newlines and explicit " + " separators (e.g. "doctor task + pasta meal + stretch habit + snack AED2")
+  const topSegments = input
+    .split(/\n+|\s+\+\s+/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+
+  const clauses = [];
+  for (const seg of topSegments) {
+    clauses.push(...splitCommaTaskList(seg));
   }
 
-  return clauses.length > 0 ? clauses : [String(rawText || "").trim()];
+  return clauses.length > 0 ? clauses : [input];
 };
 
 const getNowHHMM = (contextData = {}) => {
@@ -842,7 +849,9 @@ export const parseSingleCommand = (text = "", contextData = {}, convContext = nu
     !hasWriteActionVerb &&
     !isStandaloneNaturalTask &&
     !/\b(breakfast|lunch|dinner|snack|tonight)\b/i.test(lower) &&
-    !/\b(read|walk|exercise|workout|drink)\s+\d+/i.test(lower)
+    !/\b(read|walk|exercise|workout|drink)\s+\d+/i.test(lower) &&
+    !(!isQuestionPattern && /\bhabit\b/i.test(lower) && /\b(daily|weekly|weekdays?|weekends?|every\s+day|\d+)\b/i.test(lower)) &&
+    !(!isQuestionPattern && /(?:^|[^a-z])(?:aed|inr|sar|qar|kwd|omr|bhd|pkr|bdt|php|gbp|usd|cad|aud|eur|dhs|rs|[₹$£€])\s*\d|\d\s*(?:aed|inr|sar|qar|kwd|omr|bhd|pkr|bdt|php|gbp|usd|cad|aud|eur|dhs|rs|[₹$£€])(?:$|[^a-z])/i.test(trimmed))
   ) {
     const { queryType, answer } = evaluateQueryIntent(trimmed, contextData);
     console.log("[CommandCenter Router]", {
@@ -904,9 +913,12 @@ export const parseSingleCommand = (text = "", contextData = {}, convContext = nu
     };
   }
 
-  // B. EXPENSE (must run BEFORE grocery so "Add expense 50 AED groceries today" parses as Expense)
+  // B. EXPENSE (must run BEFORE grocery so "Add expense 50 AED groceries today" or "groceries AED50 yesterday" parses as Expense)
+  const hasCurrencyWithNum =
+    /(?:^|[^a-z])(?:aed|inr|sar|qar|kwd|omr|bhd|pkr|bdt|php|gbp|usd|cad|aud|eur|dhs|dirhams?|rupees?|rs|[₹$£€₱৳¥₩])\s*\d|\d\s*(?:aed|inr|sar|qar|kwd|omr|bhd|pkr|bdt|php|gbp|usd|cad|aud|eur|dhs|dirhams?|rupees?|rs|[₹$£€₱৳¥₩])(?:$|[^a-z])/i.test(trimmed);
   const isExpense =
     (/(^|\s)(expense|spent|paid|bought at|cost me)\b/i.test(lower) ||
+      hasCurrencyWithNum ||
       (CURRENCY_TOKEN_REGEX.test(trimmed) && hasWriteActionVerb)) &&
     parseAmount(trimmed) !== null &&
     !/(salary|received|earned|got paid)/i.test(lower);
@@ -1034,10 +1046,11 @@ export const parseSingleCommand = (text = "", contextData = {}, convContext = nu
     else if (/\bweekly|every\s+week|once\s+a\s+week\b/i.test(lower)) frequency = "weekly";
 
     let habitName = trimmed
-      .replace(/^(?:please\s+)?(?:add|create|new|start|build)\s+(?:a\s+|an\s+|new\s+)?habit(?:\s+(?:to|for|of))?:?\s*/i, "")
+      .replace(/^(?:please\s+)?(?:add|create|new|start|build|make|set|log|remind\s+me(?:\s+to)?)\s+(?:(?:a|an|new)\s+)?(?:habit(?:\s+(?:to|for|of))?:?\s*)?/i, "")
       .replace(/^(?:to\s+)/i, "")
       .replace(/\b\d+(?:\.\d+)?\s*(?:l|ml|liters?|litres?|glasses?|cups?|mins?|minutes?|hrs?|hours?|pages?|steps?|km)\b/gi, "")
       .replace(/\b(?:of|daily|every\s+day|everyday|weekly|every\s+week|once\s+a\s+week|weekdays?|weekends?|i|mark|complete|completed|did|today|tomorrow)\b/gi, "")
+      .replace(/\bhabit$/i, "")
       .replace(/\s+/g, " ")
       .trim();
 
@@ -1048,7 +1061,10 @@ export const parseSingleCommand = (text = "", contextData = {}, convContext = nu
     else if (/\bread\b/i.test(lower)) habitName = "Read";
     else if (/\bmeditat(e|ed|ing|ion)\b/i.test(lower) && !isExplicitCreate) habitName = "Meditation";
     else if (!habitName) habitName = "Daily Habit";
-    else habitName = toTitleCase(habitName);
+    else habitName = habitName
+      .split(/\s+/)
+      .map((w) => (w === w.toUpperCase() && w.length >= 2 ? w : w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()))
+      .join(" ");
 
     const existingHabits = Array.isArray(contextData.habits) ? contextData.habits : [];
     const isCompletePhrase = /\b(mark|complete|completed|done|check\s+off|finish|finished|did)\b/i.test(lower);
