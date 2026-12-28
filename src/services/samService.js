@@ -513,8 +513,25 @@ export async function processSamQuery({ message, chatHistory = [], contextData =
         }
         collectedActions.push({ type: actionType, entities, rawItem: act });
       }
-      if (!clauseMatched) {
+      if (!clauseMatched && clause.trim().length >= 2) {
         uncertainClauses.push(clause);
+        // Surface an explicit ambiguous selector card instead of silently dropping or misclassifying!
+        collectedActions.push({
+          type: "AMBIGUOUS",
+          entities: { title: clause.trim() },
+          rawItem: {
+            type: "ambiguous",
+            entities: { title: clause.trim() },
+            ambiguousOptions: [
+              { label: "Task", type: "task" },
+              { label: "Meal", type: "meal" },
+              { label: "Habit", type: "habit" },
+              { label: "Expense", type: "expense" },
+              { label: "Grocery", type: "grocery" },
+              { label: "Note", type: "note" },
+            ],
+          },
+        });
       }
     }
 

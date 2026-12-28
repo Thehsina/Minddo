@@ -185,6 +185,14 @@ export const parseTime = (text = "", returnNullIfMissing = false) => {
   if (match24h) {
     return `${String(match24h[1]).padStart(2, "0")}:${match24h[2]}`;
   }
+  // Bare trailing hour after a date word (e.g. "Book dentist tomorrow 10", "remind call bank tomorrow 11")
+  const dateHourMatch = text.match(/\b(?:today|tomorrow|tonight|monday|tuesday|wednesday|thursday|friday|saturday|sunday|mon|tue|tues|wed|thu|thurs|fri|sat|sun)\s+(?:at\s+)?(1[0-2]|[1-9])\b(?!\s*(?:am|pm|kg|g|l|ml|pages?|steps?|mins?|hrs?|aed|inr|usd|gbp|eur))/i);
+  if (dateHourMatch) {
+    const h = parseInt(dateHourMatch[1], 10);
+    if (h >= 1 && h <= 12) {
+      return `${String(h).padStart(2, "0")}:00`;
+    }
+  }
   return returnNullIfMissing ? "" : "09:00";
 };
 
@@ -247,11 +255,11 @@ const toTitleCase = (str = "") =>
 export const inferExpenseCategory = (text = "") => {
   const lower = text.toLowerCase();
   if (/(carrefour|lulu|nesto|spinneys|grocery|groceries|supermarket|vegetable|fruit|meat|milk)/i.test(lower)) return "Groceries";
-  if (/(restaurant|cafe|coffee|starbucks|lunch|dinner|breakfast|food|mcdonald|kfc|pizza|zomato|talabat)/i.test(lower)) return "Dining Out";
-  if (/(electricity|water|wifi|internet|dewa|bill|utility|utilities|phone|recharge)/i.test(lower)) return "Utilities";
-  if (/(taxi|uber|careem|petrol|fuel|gas|metro|bus|parking|transport)/i.test(lower)) return "Transportation";
+  if (/(restaurant|cafe|coffee|starbucks|lunch|dinner|breakfast|food|mcdonald|kfc|pizza|zomato|talabat)/i.test(lower)) return "Food & Dining";
+  if (/(electricity|water|wifi|internet|dewa|bill|utility|utilities|phone|recharge)/i.test(lower)) return "Bills";
+  if (/(taxi|uber|careem|petrol|fuel|gas|metro|bus|parking|transport)/i.test(lower)) return "Transport";
   if (/(movie|cinema|netflix|spotify|game|entertainment|park)/i.test(lower)) return "Entertainment";
-  if (/(pharmacy|doctor|hospital|medicine|clinic|health)/i.test(lower)) return "Healthcare";
+  if (/(pharmacy|doctor|hospital|medicine|clinic|health)/i.test(lower)) return "Health";
   if (/(clothes|fashion|amazon|noon|mall|shopping|shoes)/i.test(lower)) return "Shopping";
   return "Other";
 };
@@ -862,7 +870,7 @@ export const parseSingleCommand = (text = "", contextData = {}, convContext = nu
   const isStandaloneNaturalTask =
     !isRecipeRequest &&
     (/\b(appointment|dentist|doctor|meeting|checkup|interview|flight)\b/i.test(lower) ||
-      /^(buy|call|pay|submit|renew|finish|send|book|schedule|pick\s+up|visit|clean|order)\s+/i.test(lower)) &&
+      /^(buy|need|call|pay|submit|renew|finish|send|book|schedule|pick\s+up|visit|clean|order|remind)\s+/i.test(lower)) &&
     !isQuestionPattern &&
     !/(do i have|any |show |list |what)/i.test(lower);
 
@@ -875,7 +883,7 @@ export const parseSingleCommand = (text = "", contextData = {}, convContext = nu
     !/\b(breakfast|lunch|dinner|snack|tonight)\b/i.test(lower) &&
     !/\b(read|walk|exercise|workout|drink|track|yoga)\b/i.test(lower) &&
     !(!isQuestionPattern && /\b(habit|every\s+(?:day|morning|evening|night|week)|daily)\b/i.test(lower)) &&
-    !(!isQuestionPattern && /^(?:note:?|remember(?:\s+that)?|write\s+down:?|take\s+a\s+note:?)\s+\S/i.test(trimmed)) &&
+    !(!isQuestionPattern && /^(?:(?:please\s+)?(?:add|create|new|make|take|save)\s+(?:a\s+|an\s+|new\s+)?)?(?:note|remember(?:\s+that)?|write\s+down):?\s+\S/i.test(trimmed)) &&
     !(!isQuestionPattern && /(?:^|[^a-z])(?:aed|inr|sar|qar|kwd|omr|bhd|pkr|bdt|php|gbp|usd|cad|aud|eur|dhs|rs|[₹$£€])\s*\d|\d\s*(?:aed|inr|sar|qar|kwd|omr|bhd|pkr|bdt|php|gbp|usd|cad|aud|eur|dhs|rs|[₹$£€])(?:$|[^a-z])/i.test(trimmed))
   ) {
     const { queryType, answer } = evaluateQueryIntent(trimmed, contextData);
@@ -899,6 +907,28 @@ export const parseSingleCommand = (text = "", contextData = {}, convContext = nu
   const dateInfo = parseNaturalDate(trimmed, convContext?.activeDate || null, contextData?.today || null);
   const explicitTimeStr = parseTime(trimmed, true);
   const timeStr = explicitTimeStr || "09:00";
+
+  // PRIORITY 0: NOTE > TASK whenever a note verb is present ("add note call landlord", "note wifi password idea", "write down ...")
+  const isPriorityNote =
+    !isQuestionPattern &&
+    /^(?:(?:please\s+)?(?:add|create|new|make|take|save)\s+(?:a\s+|an\s+|new\s+)?)?(?:note|remember(?:\s+that)?|write\s+down):?\s+\S/i.test(trimmed);
+  if (isPriorityNote) {
+    let heading = trimmed
+      .replace(/^(?:(?:please\s+)?(?:add|create|new|make|take|save)\s+(?:a\s+|an\s+|new\s+)?)?(?:note|remember(?:\s+that)?|write\s+down):?\s+/i, "")
+      .trim();
+    heading = heading ? heading.charAt(0).toUpperCase() + heading.slice(1) : "Note";
+
+    console.log("[CommandCenter Router]", { input: trimmed, topIntent: "CREATE", entity: "NOTE", actionOrQuery: "ACTION", confidence: 0.94, finalRoute: "createNote" });
+    return {
+      type: "note",
+      intent: "NOTE_CREATE",
+      confidence: 0.94,
+      entities: {
+        heading,
+        description: heading,
+      },
+    };
+  }
 
   // LEVEL 1 — EXPLICIT WRITE ACTIONS (CREATE / UPDATE / DELETE)
 
@@ -938,10 +968,15 @@ export const parseSingleCommand = (text = "", contextData = {}, convContext = nu
     };
   }
 
-  // B. EXPENSE (must run BEFORE grocery so "Add expense 50 AED groceries today" or "groceries AED50 yesterday" parses as Expense)
+  // B. EXPENSE (Conflict rule: habit > expense when recurring with NO currency/amount!)
   const hasCurrencyWithNum =
     /(?:^|[^a-z])(?:aed|inr|sar|qar|kwd|omr|bhd|pkr|bdt|php|gbp|usd|cad|aud|eur|dhs|dirhams?|rupees?|rs|[₹$£€₱৳¥₩])\s*\d|\d\s*(?:aed|inr|sar|qar|kwd|omr|bhd|pkr|bdt|php|gbp|usd|cad|aud|eur|dhs|dirhams?|rupees?|rs|[₹$£€₱৳¥₩])(?:$|[^a-z])/i.test(trimmed);
+  const isRecurringHabitOnly =
+    /\b(track|every\s+(?:day|morning|evening|night|week)|daily|weekly|habit)\b/i.test(lower) &&
+    !hasCurrencyWithNum &&
+    !/\b(paid|spent|expense|cost\s+me)\b/i.test(lower);
   const isExpense =
+    !isRecurringHabitOnly &&
     (/(^|\s)(expense|spent|paid|bought at|cost me)\b/i.test(lower) ||
       hasCurrencyWithNum ||
       (CURRENCY_TOKEN_REGEX.test(trimmed) && hasWriteActionVerb)) &&
@@ -1016,18 +1051,22 @@ export const parseSingleCommand = (text = "", contextData = {}, convContext = nu
     };
   }
 
-  // D. GROCERY (explicit grocery/shopping list OR bare "buy milk eggs" / "need milk eggs" without a date word — bare "Buy milk tomorrow" stays a Task!)
-  const hasStapleMultiItems =
-    /^(?:buy|need|get)\s+/i.test(lower) &&
-    !dateInfo.isExplicitDate &&
-    (lower.match(/\b(milk|eggs?|bread|butter|rice|pasta|cheese|yogurt|spinach|onion|onions|tomato|tomatoes|potato|potatoes|apple|apples|banana|bananas|chicken|flour|sugar|salt|oil|tea|coffee|fruits?|vegetables?|veggies?)\b/gi) || []).length >= 2;
+  // D. GROCERY (Priority: grocery > task whenever user writes buy/need + food or household item, or groceries/shopping list)
+  const FOOD_HOUSEHOLD_REGEX = /\b(milk|eggs?|bread|butter|rice|pasta|cheese|yogurt|curd|spinach|onion|onions|tomato|tomatoes|potato|potatoes|garlic|ginger|apple|apples|banana|bananas|orange|oranges|grapes?|berries|lemon|chicken|beef|fish|salmon|mutton|flour|sugar|salt|oil|ghee|tea|coffee|water|juice|fruits?|vegetables?|veggies?|nuts?|oats|cereal|honey|soap|shampoo|detergent|tissue|tissues|toilet\s+paper|toothpaste|spices?|chili|chilli|coriander|mint|grocer(?:y|ies))\b/gi;
+  const foodHouseholdMatches = lower.match(FOOD_HOUSEHOLD_REGEX) || [];
+  const isBuyFoodOrHousehold =
+    /^(?:please\s+)?(?:add|buy|need|get|pick\s+up)\s+/i.test(lower) &&
+    foodHouseholdMatches.length >= 1 &&
+    !hasMealSlotWord &&
+    !/\b(ticket|flight|laptop|phone|car|book|gift|shirt|shoes|doctor|dentist)\b/i.test(lower);
   const isGrocery =
     (/\b(to\s+(?:my\s+)?grocer(?:y|ies)|grocery\s+list|shopping\s+list)\b/i.test(lower) &&
       (hasWriteActionVerb || /^(add|need|buy)\s+/i.test(lower))) ||
-    hasStapleMultiItems;
+    isBuyFoodOrHousehold;
   if (isGrocery) {
     const cleanListText = trimmed
-      .replace(/\b(add|to my grocery list|to groceries|to grocery|i need|need|buy|get)\b/gi, "")
+      .replace(/\b(please|add|to my grocery list|to groceries|to grocery|i need|need|buy|get|pick up|tomorrow|today|tonight|this week|next week)\b/gi, "")
+      .replace(/\s+/g, " ")
       .trim();
 
     let items = cleanListText
@@ -1035,8 +1074,8 @@ export const parseSingleCommand = (text = "", contextData = {}, convContext = nu
       .map((item) => item.trim())
       .filter(Boolean);
 
-    // If user wrote space-separated staples like "milk eggs" (no comma), split cleanly
-    if (items.length === 1 && hasStapleMultiItems && /\s+/.test(items[0])) {
+    // Split space-separated staples like "milk eggs" (no comma)
+    if (items.length === 1 && foodHouseholdMatches.length >= 2 && /\s+/.test(items[0])) {
       items = items[0].split(/\s+/).filter(Boolean);
     }
     items = items.map((item) => item.charAt(0).toUpperCase() + item.slice(1));
@@ -1148,10 +1187,10 @@ export const parseSingleCommand = (text = "", contextData = {}, convContext = nu
     };
   }
 
-  // F. REMINDER (also catches bare "Call parents Sunday 6pm")
-  const isReminder = /^remind me/i.test(lower) || /\bremind me to\b/i.test(lower) || /\breminder\b/i.test(lower);
-  if (isReminder && hasWriteActionVerb) {
-    const title = cleanTitle(trimmed);
+  // F. REMINDER (also catches bare "remind call bank tomorrow 11" without "me")
+  const isReminder = /^(?:please\s+)?remind(?:\s+me)?(?:\s+to)?\s+/i.test(lower) || /\breminder\b/i.test(lower);
+  if (isReminder) {
+    const title = cleanTitle(trimmed.replace(/^(?:please\s+)?remind(?:\s+me)?(?:\s+to)?\s+/i, "")).replace(/\s+\b(1[0-2]|[1-9])\b$/, "").trim();
     const niceTitle = title ? title.charAt(0).toUpperCase() + title.slice(1) : "Reminder";
     const schedule = resolveFutureReminderSchedule(dateInfo.dateStr, explicitTimeStr || "09:00", contextData);
 
@@ -1202,7 +1241,7 @@ export const parseSingleCommand = (text = "", contextData = {}, convContext = nu
   const isTaskStatement = hasExplicitTaskPhrase && !isQuestionPattern;
 
   if (isTaskStatement) {
-    let taskTitle = cleanTitle(trimmed);
+    let taskTitle = cleanTitle(trimmed).replace(/\s+\b(1[0-2]|[1-9])\b$/, "").trim();
     if (!taskTitle || taskTitle.length < 2) taskTitle = trimmed;
 
     let finalDueDate = dateInfo.isExplicitDate ? dateInfo.dateStr : null;

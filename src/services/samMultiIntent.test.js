@@ -74,7 +74,7 @@ test("unseen 4-intent: call mom Friday; Sadya lunch tomorrow; drink 2L daily; sp
 test("multi-task 3 items and single-intent regressions", async () => {
   const t3 = parseUniversalCommand("doctor, buy milk, and call parents", ctx);
   assert.equal(t3.length, 3);
-  assert.deepEqual(t3.map((x) => x.type), ["task", "task", "task"]);
+  assert.deepEqual(t3.map((x) => x.type), ["task", "grocery", "task"]);
 
   assert.equal(parseUniversalCommand("Doctor appointment January 7", ctx)[0].entities.dueDate, "2027-01-07");
   assert.equal(parseUniversalCommand("drink 2L water daily", ctx)[0].entities.target, "2L");
@@ -125,4 +125,50 @@ test("unseen natural 2: buy milk eggs, note wifi password idea, call mom tomorro
   assert.ok(res.actions.find((a) => a.type === "CREATE_NOTE" && /wifi password/i.test(a.entities.heading)));
   assert.ok(res.actions.find((a) => a.type === "CREATE_TASK" && /call mom/i.test(a.entities.title) && a.entities.dueDate === "2026-12-29" && a.entities.time === "18:00"));
   assert.ok(res.actions.find((a) => a.type === "CREATE_HABIT" && a.entities.target === "2L"));
+});
+
+test("live fail 1: Book dentist tomorrow 10, cook biryani tomorrow lunch, track yoga every morning, paid AED25 taxi", async () => {
+  const input =
+    "Book dentist tomorrow 10, cook biryani tomorrow lunch, track yoga every morning, paid AED25 taxi";
+  const res = await processSamQuery({ message: input, contextData: ctx });
+  assert.equal(res.actions.length, 4, `Got ${JSON.stringify(res.actions)}`);
+  const task = res.actions.find((a) => a.type === "CREATE_TASK");
+  const meal = res.actions.find((a) => a.type === "CREATE_MEAL");
+  const habit = res.actions.find((a) => a.type === "CREATE_HABIT");
+  const exp = res.actions.find((a) => a.type === "CREATE_EXPENSE");
+
+  assert.ok(task && /dentist/i.test(task.entities.title) && !/\b10\b/.test(task.entities.title));
+  assert.equal(task.entities.dueDate, "2026-12-29");
+  assert.equal(task.entities.time, "10:00");
+  assert.ok(meal && /biryani/i.test(meal.entities.mealName) && meal.entities.mealType === "lunch" && meal.entities.dateStr === "2026-12-29");
+  assert.ok(habit && /yoga/i.test(habit.entities.habitName) && habit.entities.frequency === "daily");
+  assert.ok(exp && Number(exp.entities.amount) === 25 && /taxi/i.test(exp.entities.title) && exp.entities.category === "Transport");
+});
+
+test("live fail 2: Buy milk tomorrow, add note call landlord, remind call bank tomorrow 11, track stretching daily", async () => {
+  const input =
+    "Buy milk tomorrow, add note call landlord, remind call bank tomorrow 11, track stretching daily";
+  const res = await processSamQuery({ message: input, contextData: ctx });
+  assert.equal(res.actions.length, 4, `Got ${JSON.stringify(res.actions)}`);
+  const groc = res.actions.find((a) => a.type === "CREATE_GROCERY");
+  const note = res.actions.find((a) => a.type === "CREATE_NOTE");
+  const task = res.actions.find((a) => a.type === "CREATE_TASK");
+  const habit = res.actions.find((a) => a.type === "CREATE_HABIT");
+
+  assert.ok(groc && groc.entities.items.some((i) => /milk/i.test(i)), `Expected Grocery Milk, got ${JSON.stringify(res.actions)}`);
+  assert.ok(note && /call landlord/i.test(note.entities.heading), `Expected Note Call landlord, got ${JSON.stringify(res.actions)}`);
+  assert.ok(task && /call bank/i.test(task.entities.title) && task.entities.dueDate === "2026-12-29" && task.entities.time === "11:00", `Expected Task Call bank 11:00, got ${JSON.stringify(res.actions)}`);
+  assert.ok(habit && /stretching/i.test(habit.entities.habitName) && habit.entities.frequency === "daily");
+});
+
+test("random order: expense first, meal second, unseen grocery, habit last", async () => {
+  const input = "spent AED42 coffee today, cook ramen Friday dinner, need soap, track meditation every evening";
+  const res = await processSamQuery({ message: input, contextData: ctx });
+  assert.equal(res.actions.length, 4, `Got ${JSON.stringify(res.actions)}`);
+  assert.equal(res.actions[0].type, "CREATE_EXPENSE");
+  assert.equal(res.actions[1].type, "CREATE_MEAL");
+  assert.equal(res.actions[2].type, "CREATE_GROCERY");
+  assert.equal(res.actions[3].type, "CREATE_HABIT");
+  assert.equal(res.actions[0].entities.amount, 42);
+  assert.equal(res.actions[0].entities.category, "Food & Dining");
 });
