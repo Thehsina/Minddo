@@ -430,17 +430,19 @@ export async function processSamQuery({ message, chatHistory = [], contextData =
     }
   }
 
-  // Multi-intent splitter: if the user sends 2+ distinct clauses (separated by " + ", ";", newlines, etc.),
-  // parse EACH clause independently so e.g.:
-  //   "doctor task + pasta recipe meal tomorrow dinner + stretch habit daily + snack expense AED2"
-  // produces 4 separate editable preview cards (Task, Meal, Habit, Expense) and attaches a recipe card if requested!
-  const multiClauses = /\s+\+\s+|;|\n/.test(rawText) ? splitMultiCommands(rawText) : [];
-  if (multiClauses.length >= 2) {
+  // STEP 1: ALWAYS segment message into intent clauses FIRST (newlines, " + ", ";", sentences, commas + "and")
+  // Never let a single keyword (like "AED 3" in one clause) swallow the entire multi-intent message!
+  const candidateClauses = splitMultiCommands(rawText);
+  if (candidateClauses.length >= 2) {
     const collectedActions = [];
     let attachedRecipe = null;
-    for (const clause of multiClauses) {
+    for (const clause of candidateClauses) {
+      // Handle meal+recipe clauses like "add ZZ quinoa recipe tomorrow dinner" cleanly
+      const clauseHasMealSlot = /\b(breakfast|lunch|dinner|snack)\b/i.test(clause);
+      const clauseHasRecipe = /\brecipe\b/i.test(clause);
+
       const subResults = parseUniversalCommand(
-        clause,
+        clauseHasMealSlot && clauseHasRecipe ? clause.replace(/\brecipe\b/gi, "").replace(/\s+/g, " ").trim() : clause,
         {
           habits: context.habits,
           completions: context.completions,
@@ -469,31 +471,33 @@ export async function processSamQuery({ message, chatHistory = [], contextData =
         else if (t === "reminder") actionType = "CREATE_REMINDER";
 
         const entities = { ...(act.entities || {}) };
-        // Clean stray "recipe"/"meal" word from meal title & attach recipe preview if requested
         if (actionType === "CREATE_MEAL" && entities.mealName) {
-          const wantsRecipeCard = /\brecipe\b/i.test(clause);
           entities.mealName = String(entities.mealName)
-            .replace(/^(?:add|create|make|cook|plan|log)\s+/i, "")
+            .replace(/^(?:please\s+)?(?:add|create|make|cook|plan|log)\s+/i, "")
             .replace(/\b(?:recipe|meal)\b/gi, "")
             .replace(/\s+/g, " ")
             .trim();
-          if (wantsRecipeCard && entities.mealName && !attachedRecipe) {
+          if (clauseHasRecipe && entities.mealName && !attachedRecipe) {
             const rec = await getRecipeForDish(entities.mealName, 2, { userId: contextData.userId || null });
             if (rec && rec.ingredients?.length > 0) {
               attachedRecipe = rec;
               entities.ingredients = rec.ingredients;
-              entities.mealName = rec.dishName || entities.mealName;
             }
           }
         }
-        // Clean trailing "task" word if user wrote "doctor task"
         if (actionType === "CREATE_TASK" && entities.title) {
           entities.title = String(entities.title)
-            .replace(/^(?:add|create|remind\s+me(?:\s+to)?)\s+/i, "")
+            .replace(/^(?:please\s+)?(?:add|create|remind\s+me(?:\s+to)?)\s+/i, "")
             .replace(/\s+task$/i, "")
             .trim();
         }
-        // Default task due date to today in multi-intent bundle only when missing so user sees editable date
+        if (actionType === "CREATE_EXPENSE" && entities.title) {
+          entities.title = String(entities.title)
+            .replace(/^(?:please\s+)?(?:add|create|log|record|spent|paid)\s+/i, "")
+            .replace(/\bexpense\b/gi, "")
+            .replace(/\s+/g, " ")
+            .trim();
+        }
         if (actionType === "CREATE_TASK" && !entities.dueDate) {
           entities.dueDate = context.today;
         }
@@ -732,6 +736,24 @@ export async function processSamQuery({ message, chatHistory = [], contextData =
   if (isMulti) intentType = "brain_dump";
   if (isDelete) intentType = "confirmation";
   if (isAmbiguous) intentType = "clarification";
+
+  // Safety guard: never save a garbled multi-intent sentence as a single expense title
+  if (
+    actions.length === 1 &&
+    (actions[0].type === "expense" || actions[0].type === "income") &&
+    String(actions[0].entities?.title || "").split(/\s+/).length >= 7 &&
+    /[,;]/.test(rawText) &&
+    /\b(doctor|dentist|appointment|habit|dinner|lunch|breakfast|recipe)\b/i.test(rawText)
+  ) {
+    return {
+      source: "local",
+      replyText: "I noticed several items in your message. Could you separate them with semicolons or send them one at a time so each saves accurately?",
+      intentType: "clarification",
+      requiresConfirmation: false,
+      confirmationPrompt: null,
+      actions: [],
+    };
+  }
 
   // Ask friendly follow-up instead of silently guessing today when a task has no date
   if (actions.length === 1 && actions[0].type === "task" && !actions[0].entities?.isExplicitDate) {

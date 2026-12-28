@@ -288,32 +288,52 @@ const cleanTitle = (text = "") => {
 };
 
 const MULTI_TASK_ACTION_LOOKAHEAD =
-  "\\b(?:add|buy|call|pay|submit|renew|book|schedule|finish|send|email|text|message|meet|pick\\s+up|go\\s+to|visit|clean|order|check|review|doctor|dentist|appointment|meeting|workout|gym|walk|read|drink|spent|paid|remind|plan|i\\s+spent|salary|received|remember|note|cook|make|eat)\\b";
+  "(?:\\b(?:add|create|new|start|build|buy|call|pay|submit|renew|book|schedule|finish|send|email|text|message|meet|pick\\s+up|go\\s+to|visit|clean|order|check|review|doctor|dentist|appointment|meeting|workout|gym|walk|read|drink|stretch|breathe|breathing|meditate|journal|spent|paid|expense|remind|plan|i\\s+spent|salary|received|remember|note|cook|make|eat|sadya|dosa|pasta|biryani|ramen|shawarma|quinoa)\\b)";
+
+const isPureGroceryItemList = (text = "") => {
+  const lower = String(text || "").toLowerCase();
+  const hasGroceryWord = /\b(grocer(?:y|ies)|shopping\s+list)\b/i.test(lower);
+  const hasOtherDomain = /\b(doctor|dentist|appointment|call|pay|remind|meeting|book|habit|daily|weekly|recipe|breakfast|lunch|dinner|spent|paid|expense|aed|inr|usd|gbp|eur)\b/i.test(lower);
+  return hasGroceryWord && !hasOtherDomain;
+};
+
+const isSingleCompoundRecipeAndIngredients = (text = "") => {
+  const lower = String(text || "").toLowerCase();
+  const hasRecipe = /\brecipe\b/i.test(lower);
+  const hasAddIngredients = /\badd\s+(?:its\s+|the\s+|all\s+)?ingredients\b/i.test(lower);
+  const hasOtherDomain = /\b(doctor|dentist|appointment|call\s+\w+|pay\s+\w+|habit|daily|weekly|spent|paid|expense)\b/i.test(lower);
+  return hasRecipe && hasAddIngredients && !hasOtherDomain;
+};
 
 const splitCommaTaskList = (text = "") => {
-  // Never split explicit grocery lists like "add milk, eggs, and bread to grocery"
-  if (/\b(grocer(?:y|ies)|shopping\s+list)\b/i.test(text) && !/\b(doctor|dentist|appointment|call|pay|remind|meeting|book)\b/i.test(text)) {
-    return [text];
+  // Keep pure grocery lists intact: "add milk, eggs, and bread to grocery"
+  if (isPureGroceryItemList(text)) {
+    return [text.trim()];
   }
-  // Never split recipe requests
-  if (/\b(recipe|how\s+to\s+make|ingredients\s+for)\b/i.test(text)) {
-    return [text];
+  // Keep single-dish recipe + ingredients requests intact:
+  // "Give me a chicken pasta recipe for dinner tomorrow and add its ingredients to my grocery list"
+  if (isSingleCompoundRecipeAndIngredients(text)) {
+    return [text.trim()];
   }
 
-  // Split on semicolons, "and then", "then", "also"
+  // 1. Split on semicolons, sentence boundaries (". "), "and then", "then", "also"
   let parts = text
-    .split(/\s*(?:;|\b(?:and then|then|also)\b)\s*/i)
-    .map((s) => s.trim())
+    .split(/\s*(?:;|(?<=[.!?])\s+(?=[A-Za-z])|\b(?:and then|then|also)\b)\s*/i)
+    .map((s) => s.trim().replace(/[.!]+$/, "").trim())
     .filter(Boolean);
 
-  // Split comma-separated clauses when next item begins with a task/action/appointment keyword
-  // or ", and <action>" (e.g. "doctor, buy milk, and call parents" -> 3 clauses)
+  // 2. Split comma-separated clauses when next clause begins with an intent verb/noun
+  //    (handles ", add ...", ", and add ...", "doctor, buy milk, and call parents")
   const expanded = [];
   const commaActionRegex = new RegExp(
     `\\s*,\\s*(?:and\\s+)?(?=${MULTI_TASK_ACTION_LOOKAHEAD})`,
     "i"
   );
   for (const part of parts) {
+    if (isPureGroceryItemList(part) || isSingleCompoundRecipeAndIngredients(part)) {
+      expanded.push(part);
+      continue;
+    }
     const sub = part
       .split(commaActionRegex)
       .map((s) => s.replace(/^and\s+/i, "").trim())
@@ -321,10 +341,14 @@ const splitCommaTaskList = (text = "") => {
     expanded.push(...sub);
   }
 
-  // Handle plain "X and Y" when both sides look like distinct actions (e.g. "buy milk and call parents")
+  // 3. Handle plain "X and Y" when both sides look like distinct actions
   const finalClauses = [];
   const actionStartRegex = new RegExp(`^${MULTI_TASK_ACTION_LOOKAHEAD}`, "i");
   for (const clause of expanded) {
+    if (isPureGroceryItemList(clause) || isSingleCompoundRecipeAndIngredients(clause)) {
+      finalClauses.push(clause);
+      continue;
+    }
     if (/\s+\band\b\s+/i.test(clause)) {
       const andParts = clause.split(/\s+\band\b\s+/i).map((s) => s.trim()).filter(Boolean);
       const distinctActionCount = andParts.filter((p) => actionStartRegex.test(p)).length;
@@ -1021,7 +1045,7 @@ export const parseSingleCommand = (text = "", contextData = {}, convContext = nu
 
   // E. HABIT (clean name, extracted amount+unit target, frequency daily/weekly/weekdays/weekends, category Health/Personal)
   const isHabit =
-    /\b(habit|walked|walk\s+\d+|workout|meditated|drank.*water|drink\s+.*water|exercise|gym|read\s+\d+\s+pages|running|run\s+\d+|journaled)\b/i.test(lower) &&
+    /\b(habit|walked|walk\s+\d+|workout|meditated|drank.*water|drink\s+.*water|drink\s+\d+\s*(?:l|ml|liters?|litres?|glasses?|cups?)|exercise|gym|read\s+\d+\s+pages|running|run\s+\d+|journaled)\b/i.test(lower) &&
     !isQuestionPattern &&
     !isRecipeRequest;
   if (isHabit) {
@@ -1054,7 +1078,7 @@ export const parseSingleCommand = (text = "", contextData = {}, convContext = nu
       .replace(/\s+/g, " ")
       .trim();
 
-    if (/\bwater\b/i.test(lower)) habitName = "Drink Water";
+    if (/\bwater\b/i.test(lower) || /\bdrink\s+\d+\s*(?:l|ml|liters?|litres?|glasses?|cups?)\b/i.test(lower)) habitName = "Drink Water";
     else if (/\bwalk(ed|ing)?\b/i.test(lower) && !isExplicitCreate) habitName = "Walk";
     else if (/\bexercise\b/i.test(lower)) habitName = "Exercise";
     else if (/\bworkout|gym\b/i.test(lower) && !isExplicitCreate) habitName = "Workout";
