@@ -287,26 +287,117 @@ const cleanTitle = (text = "") => {
   return cleaned || normalizeUserTypos(text).trim();
 };
 
+const MULTI_TASK_ACTION_LOOKAHEAD =
+  "\\b(?:add|buy|call|pay|submit|renew|book|schedule|finish|send|email|text|message|meet|pick\\s+up|go\\s+to|visit|clean|order|check|review|doctor|dentist|appointment|meeting|workout|gym|walk|read|drink|spent|paid|remind|plan|i\\s+spent|salary|received|remember|note|cook|make|eat)\\b";
+
+const splitCommaTaskList = (text = "") => {
+  // Never split explicit grocery lists like "add milk, eggs, and bread to grocery"
+  if (/\b(grocer(?:y|ies)|shopping\s+list)\b/i.test(text) && !/\b(doctor|dentist|appointment|call|pay|remind|meeting|book)\b/i.test(text)) {
+    return [text];
+  }
+  // Never split recipe requests
+  if (/\b(recipe|how\s+to\s+make|ingredients\s+for)\b/i.test(text)) {
+    return [text];
+  }
+
+  // Split on semicolons, "and then", "then", "also"
+  let parts = text
+    .split(/\s*(?:;|\b(?:and then|then|also)\b)\s*/i)
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  // Split comma-separated clauses when next item begins with a task/action/appointment keyword
+  // or ", and <action>" (e.g. "doctor, buy milk, and call parents" -> 3 clauses)
+  const expanded = [];
+  const commaActionRegex = new RegExp(
+    `\\s*,\\s*(?:and\\s+)?(?=${MULTI_TASK_ACTION_LOOKAHEAD})`,
+    "i"
+  );
+  for (const part of parts) {
+    const sub = part
+      .split(commaActionRegex)
+      .map((s) => s.replace(/^and\s+/i, "").trim())
+      .filter(Boolean);
+    expanded.push(...sub);
+  }
+
+  // Handle plain "X and Y" when both sides look like distinct actions (e.g. "buy milk and call parents")
+  const finalClauses = [];
+  const actionStartRegex = new RegExp(`^${MULTI_TASK_ACTION_LOOKAHEAD}`, "i");
+  for (const clause of expanded) {
+    if (/\s+\band\b\s+/i.test(clause)) {
+      const andParts = clause.split(/\s+\band\b\s+/i).map((s) => s.trim()).filter(Boolean);
+      const distinctActionCount = andParts.filter((p) => actionStartRegex.test(p)).length;
+      if (andParts.length >= 2 && distinctActionCount >= 2) {
+        finalClauses.push(...andParts);
+        continue;
+      }
+    }
+    finalClauses.push(clause);
+  }
+
+  return finalClauses.length > 0 ? finalClauses : [text.trim()];
+};
+
 export const splitMultiCommands = (rawText = "") => {
-  const lines = rawText.split(/\n+/).map((l) => l.trim()).filter(Boolean);
+  const lines = String(rawText || "").split(/\n+/).map((l) => l.trim()).filter(Boolean);
   const clauses = [];
 
   for (const line of lines) {
-    const parts = line.split(/\s*(?:;|\b(?:and then|then|also)\b)\s*|\s*,\s*(?=\b(?:add|buy|spent|paid|remind|plan|i spent|salary|received|remember)\b)/i);
-    for (const part of parts) {
-      const trimmed = part.trim();
-      if (!trimmed) continue;
-
-      if (/\band\b/i.test(trimmed) && /(spent|paid|salary|received)/i.test(trimmed) && /(buy|add|remind|call|walk)/i.test(trimmed)) {
-        const subParts = trimmed.split(/\s+\band\s+/i);
-        clauses.push(...subParts.map((s) => s.trim()).filter(Boolean));
-      } else {
-        clauses.push(trimmed);
-      }
-    }
+    clauses.push(...splitCommaTaskList(line));
   }
 
-  return clauses.length > 0 ? clauses : [rawText.trim()];
+  return clauses.length > 0 ? clauses : [String(rawText || "").trim()];
+};
+
+const getNowHHMM = (contextData = {}) => {
+  if (contextData?.nowTime && /^\d{2}:\d{2}$/.test(contextData.nowTime)) {
+    return contextData.nowTime;
+  }
+  const now = new Date();
+  if (contextData?.timezone) {
+    try {
+      const parts = new Intl.DateTimeFormat("en-GB", {
+        timeZone: contextData.timezone,
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: false,
+      }).formatToParts(now);
+      const hh = parts.find((p) => p.type === "hour")?.value || "00";
+      const mm = parts.find((p) => p.type === "minute")?.value || "00";
+      return `${hh === "24" ? "00" : hh}:${mm}`;
+    } catch {
+      // fall through
+    }
+  }
+  return `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+};
+
+const shiftDateStrByDays = (dateStr, days = 1) => {
+  const [y, m, d] = String(dateStr || "").split("-").map(Number);
+  if (!y || !m || !d) return dateStr;
+  const next = new Date(Date.UTC(y, m - 1, d + days));
+  return `${next.getUTCFullYear()}-${String(next.getUTCMonth() + 1).padStart(2, "0")}-${String(next.getUTCDate()).padStart(2, "0")}`;
+};
+
+const resolveFutureReminderSchedule = (dateStr, timeStr, contextData = {}) => {
+  const todayStr = contextData?.today || new Date().toISOString().slice(0, 10);
+  const safeTime = timeStr || "09:00";
+  const nowHHMM = getNowHHMM(contextData);
+  if (dateStr === todayStr && safeTime <= nowHHMM) {
+    return {
+      date: shiftDateStrByDays(todayStr, 1),
+      time: safeTime,
+      movedToTomorrow: true,
+      dateLabel: "Tomorrow",
+    };
+  }
+  return {
+    date: dateStr,
+    time: safeTime,
+    movedToTomorrow: false,
+    dateLabel: null,
+  };
 };
 
 export const isCasualConversation = (text = "") => {
@@ -507,9 +598,9 @@ const handleMealsQuery = (dateInfo, text = "", contextData = {}) => {
     const specificMeal = dayMeals.find((m) => (m.type || "").toLowerCase() === requestedType);
     if (specificMeal) {
       if (dateInfo.label === "Today" && requestedType === "dinner") {
-        return `Tonight's dinner is **${specificMeal.name}**. 🍽`;
+        return `Tonight's dinner is ${specificMeal.name}. 🍽`;
       }
-      return `${dateInfo.label === "Today" ? "Today" : dateInfo.label}'s ${requestedType} is **${specificMeal.name}**. 🍽`;
+      return `${dateInfo.label === "Today" ? "Today" : dateInfo.label}'s ${requestedType} is ${specificMeal.name}. 🍽`;
     } else {
       return `You don't have ${requestedType} planned for ${dateInfo.label}.`;
     }
@@ -518,7 +609,7 @@ const handleMealsQuery = (dateInfo, text = "", contextData = {}) => {
   if (dayMeals.length === 0) {
     return `No meals are currently planned for ${dateInfo.label}.`;
   }
-  return `🍽 Planned Meals for ${dateInfo.label}:\n\n` + dayMeals.map((m) => `• ${m.type ? m.type.toUpperCase() : "MEAL"}: **${m.name}**`).join("\n");
+  return `🍽 Planned Meals for ${dateInfo.label}:\n\n` + dayMeals.map((m) => `• ${m.type ? m.type.toUpperCase() : "MEAL"}: ${m.name}`).join("\n");
 };
 
 // QUERY_GROCERIES Handler ("what groceries do i need", "grocery list")
@@ -617,7 +708,7 @@ export const evaluateQueryIntent = (text = "", contextData = {}) => {
     if (matchedTask) {
       return {
         queryType: "QUERY_TASKS",
-        answer: `You're right — I missed that task. You have **${matchedTask.title}** planned for ${dateInfo.label} (${matchedTask.dueDate || dateInfo.dateStr}).`,
+        answer: `You're right — I missed that task. You have "${matchedTask.title}" planned for ${dateInfo.label} (${matchedTask.dueDate || dateInfo.dateStr}).`,
       };
     } else {
       return {
@@ -993,6 +1084,7 @@ export const parseSingleCommand = (text = "", contextData = {}, convContext = nu
   if (isReminder && hasWriteActionVerb) {
     const title = cleanTitle(trimmed);
     const niceTitle = title ? title.charAt(0).toUpperCase() + title.slice(1) : "Reminder";
+    const schedule = resolveFutureReminderSchedule(dateInfo.dateStr, explicitTimeStr || "09:00", contextData);
 
     console.log("[CommandCenter Router]", { input: trimmed, topIntent: "CREATE", entity: "REMINDER", actionOrQuery: "ACTION", confidence: 0.95, finalRoute: "createReminder" });
     return {
@@ -1001,9 +1093,10 @@ export const parseSingleCommand = (text = "", contextData = {}, convContext = nu
       confidence: 0.95,
       entities: {
         title: niceTitle,
-        date: dateInfo.dateStr,
-        dateLabel: dateInfo.label,
-        time: explicitTimeStr || "09:00",
+        date: schedule.date,
+        dateLabel: schedule.dateLabel || dateInfo.label,
+        time: schedule.time,
+        movedToTomorrow: schedule.movedToTomorrow,
         category: inferTaskCategory(niceTitle),
         isExplicitDate: dateInfo.isExplicitDate,
         notes: trimmed,
@@ -1043,6 +1136,18 @@ export const parseSingleCommand = (text = "", contextData = {}, convContext = nu
     let taskTitle = cleanTitle(trimmed);
     if (!taskTitle || taskTitle.length < 2) taskTitle = trimmed;
 
+    let finalDueDate = dateInfo.isExplicitDate ? dateInfo.dateStr : null;
+    let finalDueDateLabel = dateInfo.isExplicitDate ? dateInfo.label : "";
+    let movedToTomorrow = false;
+    if (finalDueDate && explicitTimeStr) {
+      const checked = resolveFutureReminderSchedule(finalDueDate, explicitTimeStr, contextData);
+      if (checked.movedToTomorrow) {
+        finalDueDate = checked.date;
+        finalDueDateLabel = checked.dateLabel;
+        movedToTomorrow = true;
+      }
+    }
+
     console.log("[CommandCenter Router]", { input: trimmed, topIntent: "CREATE", entity: "TASK", actionOrQuery: "ACTION", confidence: 0.9, finalRoute: "createTask" });
     return {
       type: "task",
@@ -1050,9 +1155,10 @@ export const parseSingleCommand = (text = "", contextData = {}, convContext = nu
       confidence: 0.9,
       entities: {
         title: taskTitle.charAt(0).toUpperCase() + taskTitle.slice(1),
-        dueDate: dateInfo.isExplicitDate ? dateInfo.dateStr : null,
-        dueDateLabel: dateInfo.isExplicitDate ? dateInfo.label : "",
+        dueDate: finalDueDate,
+        dueDateLabel: finalDueDateLabel,
         time: explicitTimeStr,
+        movedToTomorrow,
         isExplicitDate: dateInfo.isExplicitDate,
         priority: /\b(urgent|asap|important|high)\b/i.test(lower) ? "High" : /\blow\b/i.test(lower) ? "Low" : "Medium",
         category: inferTaskCategory(taskTitle),

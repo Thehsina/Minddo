@@ -48,11 +48,34 @@ export function setDemoActive(active) {
   }
 }
 
+export const LEGACY_DEMO_EMAIL = "zara.williams@demo.mindo.app";
+
+export function clearLegacySupabaseAuthTokens() {
+  const purge = (store) => {
+    try {
+      if (!store || typeof store.length !== "number" || typeof store.key !== "function") return;
+      const toRemove = [];
+      for (let i = 0; i < store.length; i += 1) {
+        const k = store.key(i);
+        if (k && (k === "supabase.auth.token" || k === "sb:auth.token" || /^sb-.*-auth-token$/i.test(k))) {
+          toRemove.push(k);
+        }
+      }
+      toRemove.forEach((k) => store.removeItem(k));
+    } catch {
+      // ignore storage errors
+    }
+  };
+  if (typeof localStorage !== "undefined") purge(localStorage);
+  if (typeof sessionStorage !== "undefined") purge(sessionStorage);
+}
+
 export function isDemoUser(user) {
   if (!user) return false;
   if (user.isLocalDemo) return true;
   if (isDemoMode()) return true;
-  return Boolean(user.email && user.email.toLowerCase() === DEMO_LOCAL_USER.email.toLowerCase());
+  const email = String(user.email || "").trim().toLowerCase();
+  return email === DEMO_LOCAL_USER.email.toLowerCase() || email === LEGACY_DEMO_EMAIL;
 }
 
 function hydrateReduxFromSeed(dispatch, seed) {
@@ -106,6 +129,7 @@ export async function loadDemoDataFromSupabase(dispatch) {
  * Never connects to or reads/writes Supabase shared demo rows.
  */
 export async function startSupabaseDemoSession(dispatch) {
+  clearLegacySupabaseAuthTokens();
   clearAllLocalDemoData();
   try {
     if (typeof sessionStorage !== "undefined") {
@@ -133,6 +157,7 @@ export async function startSupabaseDemoSession(dispatch) {
 export function resetReduxStoreForExit(dispatch) {
   setDemoActive(false);
   clearAllLocalDemoData();
+  clearLegacySupabaseAuthTokens();
   try {
     if (typeof sessionStorage !== "undefined") {
       sessionStorage.removeItem("minddo.reminderToast.shownKeys");

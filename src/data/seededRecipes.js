@@ -485,15 +485,76 @@ export const SEEDED_RECIPES = [
   },
 ];
 
+const PROTEIN_MODIFIERS = [
+  { key: "chicken", label: "Chicken breast (diced)", quantity: "250", unit: "g", stepHint: "Sear diced chicken breast until golden before combining with the dish." },
+  { key: "shrimp", label: "Peeled shrimp / prawns", quantity: "220", unit: "g", stepHint: "Sauté shrimp for 2–3 minutes until pink before folding into the dish." },
+  { key: "prawn", label: "Peeled prawns", quantity: "220", unit: "g", stepHint: "Sauté prawns for 2–3 minutes until pink before folding into the dish." },
+  { key: "beef", label: "Thinly sliced beef", quantity: "250", unit: "g", stepHint: "Sear beef strips over high heat until browned before combining." },
+  { key: "mutton", label: "Mutton pieces", quantity: "300", unit: "g", stepHint: "Cook mutton pieces until tender before folding into the base." },
+  { key: "salmon", label: "Salmon fillet (cubed)", quantity: "240", unit: "g", stepHint: "Pan-sear salmon cubes gently and fold in at the end." },
+  { key: "fish", label: "Firm white fish fillets", quantity: "250", unit: "g", stepHint: "Cook fish gently until flaky and combine with the sauce." },
+  { key: "paneer", label: "Paneer cubes", quantity: "200", unit: "g", stepHint: "Lightly brown paneer cubes before simmering in the sauce." },
+  { key: "tofu", label: "Firm tofu (cubed)", quantity: "200", unit: "g", stepHint: "Pan-fry tofu cubes until crisp on the edges before tossing in." },
+  { key: "egg", label: "Eggs", quantity: "2", unit: "pieces", stepHint: "Scramble or soft-cook eggs and add just before serving." },
+  { key: "mushroom", label: "Sliced mushrooms", quantity: "150", unit: "g", stepHint: "Sauté sliced mushrooms until golden and tender." },
+];
+
+const normalizeRecipeKey = (val = "") =>
+  String(val || "")
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+
+const toDisplayTitle = (val = "") =>
+  String(val || "")
+    .trim()
+    .split(/\s+/)
+    .map((w) => (w ? w[0].toUpperCase() + w.slice(1).toLowerCase() : ""))
+    .join(" ");
+
 export function findSeededRecipe(dishName = "", servings = 2) {
-  const q = String(dishName || "").trim().toLowerCase();
+  const q = normalizeRecipeKey(dishName);
   if (!q) return null;
 
-  const match = SEEDED_RECIPES.find(
+  // 1. Exact match on normalized dishName or alias
+  let match = SEEDED_RECIPES.find(
     (r) =>
-      r.dishName.toLowerCase() === q ||
-      (r.aliases || []).some((a) => a === q)
+      normalizeRecipeKey(r.dishName) === q ||
+      (r.aliases || []).some((a) => normalizeRecipeKey(a) === q)
   );
+  let isFuzzyVariant = false;
+
+  // 2. Contained-word fuzzy match (e.g. "chicken pasta" -> "Pasta", "spicy dosa" -> "Dosa")
+  if (!match) {
+    const qWords = new Set(q.split(" ").filter((w) => w.length >= 2));
+    let bestScore = 0;
+    for (const r of SEEDED_RECIPES) {
+      const candidates = [r.dishName, ...(r.aliases || [])].map(normalizeRecipeKey).filter(Boolean);
+      for (const cand of candidates) {
+        const cWords = cand.split(" ").filter((w) => w.length >= 2);
+        if (!cWords.length) continue;
+        // Full candidate phrase contained in user query (word-boundary safe)
+        const escaped = cand.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        if (new RegExp(`\\b${escaped}\\b`, "i").test(q)) {
+          const score = cand.length + 100;
+          if (score > bestScore) {
+            bestScore = score;
+            match = r;
+            isFuzzyVariant = true;
+          }
+        } else if (cWords.every((w) => qWords.has(w)) && cWords.length >= 1) {
+          const score = cWords.join(" ").length + 50;
+          if (score > bestScore) {
+            bestScore = score;
+            match = r;
+            isFuzzyVariant = true;
+          }
+        }
+      }
+    }
+  }
+
   if (!match) return null;
 
   const baseServings = match.servings || 2;
@@ -505,19 +566,40 @@ export function findSeededRecipe(dishName = "", servings = 2) {
     return String(scaled);
   };
 
+  let ingredients = match.ingredients.map((i) => ({ ...i, quantity: scaleQty(i.quantity) }));
+  let steps = [...match.steps];
+  let displayName = match.dishName;
+  let caloriesApprox = match.caloriesApprox;
+
+  if (isFuzzyVariant) {
+    displayName = toDisplayTitle(dishName);
+    const existingText = ingredients.map((i) => i.name.toLowerCase()).join(" ");
+    for (const mod of PROTEIN_MODIFIERS) {
+      if (new RegExp(`\\b${mod.key}s?\\b`, "i").test(q) && !existingText.includes(mod.key)) {
+        ingredients = [
+          { name: mod.label, quantity: scaleQty(mod.quantity), unit: mod.unit },
+          ...ingredients,
+        ];
+        steps = [mod.stepHint, ...steps];
+        caloriesApprox = (Number(caloriesApprox) || 400) + 110;
+        break;
+      }
+    }
+  }
+
   return {
-    source: "seed_cache",
+    source: isFuzzyVariant ? "seed_cache_variant" : "seed_cache",
     recognized: true,
-    isApprox: false,
+    isApprox: isFuzzyVariant,
     cached: true,
-    dishName: match.dishName,
+    dishName: displayName,
     cuisine: match.cuisine,
     prepTime: match.prepTime,
     cookTime: match.cookTime,
     servings: Number(servings) || baseServings,
     difficulty: match.difficulty,
-    caloriesApprox: match.caloriesApprox,
-    ingredients: match.ingredients.map((i) => ({ ...i, quantity: scaleQty(i.quantity) })),
-    steps: [...match.steps],
+    caloriesApprox,
+    ingredients,
+    steps,
   };
 }

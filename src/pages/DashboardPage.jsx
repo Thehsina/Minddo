@@ -4,6 +4,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { fetchTasksFirestore, toggleTaskFirestore } from "../redux/tasksSlice";
 import { fetchGroceryFirestore } from "../redux/grocerySlice";
 import { fetchHabitsFirestore, toggleHabitCompletionFirestore } from "../redux/habitsSlice";
+import { getHabitSummary } from "../redux/habitSelectors";
 import { fetchMealsFirestore } from "../redux/mealsSlice";
 import {
   CheckCircle2,
@@ -88,15 +89,14 @@ export default function DashboardPage() {
   const todayStr = getToday();
   const todayLabel = formatDate(todayStr);
 
-  // Deduplicate active habits cleanly
-  const activeHabitsList = (habits || []).filter((h) => h && h.archived !== true && !h.paused);
+  // Shared single source of truth with HabitsPage for deduplicated active habits & today's count
   const todayDayShort = getWeekdayShort();
-  const todaysHabits = activeHabitsList.filter((h) => {
-    if (h.frequency === "weekdays") return todayDayShort !== "Sat" && todayDayShort !== "Sun";
-    if (h.frequency === "weekends") return todayDayShort === "Sat" || todayDayShort === "Sun";
-    if (h.frequency === "custom") return Array.isArray(h.customDays) ? h.customDays.includes(todayDayShort) : true;
-    return true;
-  });
+  const { todaysHabits, todayCompleted: habitsTodayCompleted, todayTotal: habitsTodayTotal } = getHabitSummary(
+    habits,
+    completions,
+    todayStr,
+    todayDayShort
+  );
 
   const isTaskOverdue = (task) => {
     if (!task || task.completed || !task.dueDate) return false;
@@ -431,7 +431,7 @@ export default function DashboardPage() {
         <div className="flex items-center justify-between mb-2 shrink-0">
           <span className="text-xs font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-200 flex items-center gap-1.5">
             <Flame className="w-4 h-4 text-amber-500" aria-hidden="true" />
-            Today&apos;s Habits ({todaysHabits.filter((h) => (completions || []).some((c) => c.habitId === h.id && c.date === todayStr && c.completed)).length}/{todaysHabits.length})
+            Today&apos;s Habits ({habitsTodayCompleted}/{habitsTodayTotal})
           </span>
           <Link
             to="/habits"

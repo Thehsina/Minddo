@@ -40,6 +40,7 @@ import { addHabitFirestore, updateHabitFirestore, toggleHabitCompletion, deleteH
 import { addNoteFirestore, deleteNoteFirestore } from "../redux/notesSlice";
 import { createReminderRecord, addReminderRecord, addNotification, readReminders } from "../utils/notifications";
 import { isSameCalendarDate, getWeekdayName, getStartOfWeek, toZonedIsoString } from "../utils/dateUtils";
+import { renderInlineMarkdown } from "../utils/renderMarkdown";
 import { useLocale } from "../LocaleContext";
 import { useAuth } from "../AuthContext";
 import { getRecipeForDish } from "../services/recipeService";
@@ -275,6 +276,22 @@ export default function UniversalCommandCenter({ compact = false, onSaveSuccess 
           currency,
           locale,
           today: getToday(),
+          nowTime: (() => {
+            try {
+              const parts = new Intl.DateTimeFormat("en-GB", {
+                timeZone: timezone || undefined,
+                hour: "2-digit",
+                minute: "2-digit",
+                hour12: false,
+              }).formatToParts(new Date());
+              const hh = parts.find((p) => p.type === "hour")?.value || "00";
+              const mm = parts.find((p) => p.type === "minute")?.value || "00";
+              return `${hh === "24" ? "00" : hh}:${mm}`;
+            } catch {
+              const d = new Date();
+              return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+            }
+          })(),
           userId: authUser?.id || null,
         },
       });
@@ -950,7 +967,7 @@ export default function UniversalCommandCenter({ compact = false, onSaveSuccess 
                         : "bg-white text-slate-800 dark:bg-[#121215] dark:text-slate-100 border border-slate-200/80 dark:border-slate-800/80 rounded-tl-xs shadow-2xs"
                     }`}
                   >
-                    {msg.text}
+                    {renderInlineMarkdown(msg.text)}
                   </div>
                   {!isUser && msg.recipe && Array.isArray(msg.recipe.ingredients) && msg.recipe.ingredients.length > 0 && (
                     <div className="mt-2 w-full rounded-2xl border border-teal-200/80 bg-white p-3.5 text-xs shadow-xs space-y-2.5 dark:border-teal-800/60 dark:bg-[#121215]">

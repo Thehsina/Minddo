@@ -226,11 +226,14 @@ export function clearAllLocalDemoData() {
   try {
     if (typeof localStorage === "undefined") return;
     Object.values(DEMO_KEYS).forEach((k) => localStorage.removeItem(k));
-    Object.keys(localStorage).forEach((k) => {
-      if (k.startsWith(DEMO_NS) || k.startsWith("tm.demo.") || k.startsWith("tm.sam_messages_demo-local-user")) {
-        localStorage.removeItem(k);
+    const toRemove = [];
+    for (let i = 0; i < localStorage.length; i += 1) {
+      const k = localStorage.key(i);
+      if (k && (k.startsWith(DEMO_NS) || k.startsWith("tm.demo.") || k.startsWith("tm.sam_messages_demo-local-user"))) {
+        toRemove.push(k);
       }
-    });
+    }
+    toRemove.forEach((k) => localStorage.removeItem(k));
   } catch {
     // ignore
   }

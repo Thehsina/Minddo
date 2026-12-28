@@ -236,7 +236,7 @@ export const executeMindoQuery = (intentType = "QUERY_DAILY_PLAN", queryParams =
 
       if (requestedType && meals.length > 0) {
         const mealName = meals.map((m) => m.name).join(", ");
-        return `${dateLabel === "Today" ? "Today" : dateLabel}'s ${requestedType} is **${mealName}**. 🍽`;
+        return `${dateLabel === "Today" ? "Today" : dateLabel}'s ${requestedType} is ${mealName}. 🍽`;
       }
 
       return `🍽 Planned Meals for ${dateLabel}:\n\n` + meals.map((m) => `• ${m.type ? m.type.toUpperCase() : "MEAL"}: ${m.name}`).join("\n");

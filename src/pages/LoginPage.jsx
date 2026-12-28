@@ -7,7 +7,13 @@ import BrandWordmark from "../components/BrandWordmark";
 import { useSplash } from "../SplashContext";
 import { useAuth } from "../AuthContext";
 import { useLocale } from "../LocaleContext";
-import { startSupabaseDemoSession } from "../demo/demoSession";
+import {
+  startSupabaseDemoSession,
+  isDemoUser,
+  isDemoMode,
+  setDemoActive,
+  clearLegacySupabaseAuthTokens,
+} from "../demo/demoSession";
 import Notification from "../components/Notification";
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -141,6 +147,10 @@ export default function LoginPage() {
   useEffect(() => {
     let active = true;
     const checkExistingSession = async () => {
+      // Never auto-redirect demo sessions (or legacy shared Zara demo tokens) away from /login!
+      if (isDemoMode()) {
+        return;
+      }
       if (!isSupabaseConfigured) {
         const localUser = localStorage.getItem("tm.local_user");
         if (localUser && active) {
@@ -149,15 +159,26 @@ export default function LoginPage() {
         return;
       }
       const currentUser = await getCurrentUser();
-      if (active && currentUser) {
-        navigate(fromPath || "/dashboard", { replace: true });
+      if (!active || !currentUser) return;
+
+      if (isDemoUser(currentUser)) {
+        // Clear stale legacy shared Zara Supabase session so /login always shows Login cleanly
+        setDemoActive(false);
+        clearLegacySupabaseAuthTokens();
+        if (supabase) {
+          supabase.auth.signOut({ scope: "local" }).catch(() => {});
+        }
+        if (setUser) setUser(null);
+        return;
       }
+
+      navigate(fromPath || "/dashboard", { replace: true });
     };
     checkExistingSession();
     return () => {
       active = false;
     };
-  }, [navigate, fromPath]);
+  }, [navigate, fromPath, setUser]);
 
   const clearFieldError = (field) => {
     setErrors((prev) => ({ ...prev, [field]: "" }));

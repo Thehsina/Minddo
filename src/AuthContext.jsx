@@ -1,6 +1,11 @@
 import React, { createContext, useContext, useEffect, useState, useCallback } from "react";
 import { supabase, isSupabaseConfigured, getCurrentUser } from "./supabase";
-import { isDemoUser, setDemoActive, isDemoMode as isDemoModeLocal } from "./demo/demoSession";
+import {
+  isDemoUser,
+  setDemoActive,
+  isDemoMode as isDemoModeLocal,
+  clearLegacySupabaseAuthTokens,
+} from "./demo/demoSession";
 
 const AuthContext = createContext({
   user: null,
@@ -47,8 +52,8 @@ export function AuthProvider({ children }) {
       const { data } = supabase.auth.onAuthStateChange((_event, session) => {
         if (active) {
           const nextUser = session?.user ?? null;
-          // Do not let a null Supabase session overwrite an active local-only demo session!
-          if (!nextUser && isDemoModeLocal()) {
+          // Do not let Supabase auth events overwrite an active local-only demo session!
+          if (isDemoModeLocal() && (!nextUser || isDemoUser(nextUser))) {
             return;
           }
           setUser(nextUser);
@@ -69,12 +74,23 @@ export function AuthProvider({ children }) {
   }, [checkAuth]);
 
   const signOut = useCallback(async () => {
+    const wasDemo = isDemoModeLocal();
     setDemoActive(false);
-    if (isDemoModeLocal() || !isSupabaseConfigured || !supabase) {
-      setUser(null);
-      return;
+    clearLegacySupabaseAuthTokens();
+    if (isSupabaseConfigured && supabase) {
+      try {
+        await supabase.auth.signOut({ scope: "local" });
+      } catch {
+        // ignore local signout errors
+      }
+      if (!wasDemo) {
+        try {
+          await supabase.auth.signOut();
+        } catch {
+          // ignore network errors during offline signout
+        }
+      }
     }
-    await supabase.auth.signOut();
     setUser(null);
   }, []);
 

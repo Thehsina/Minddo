@@ -8,6 +8,7 @@ import {
   deleteHabitFirestore,
   toggleHabitCompletionFirestore,
 } from "../redux/habitsSlice";
+import { getHabitSummary, isHabitScheduledOnDay } from "../redux/habitSelectors";
 import {
   Flame,
   Plus,
@@ -116,69 +117,40 @@ export default function HabitsPage() {
     return () => window.removeEventListener("minddo:quick-add-habit", onQuickAdd);
   }, []);
 
-  // Ensure habits are strictly unique by id & normalized name
-  const uniqueHabits = useMemo(() => {
-    const seenIds = new Set();
-    const seenNames = new Set();
-    const out = [];
-    for (const h of habits) {
-      if (!h) continue;
-      const nameKey = (h.name || "").trim().toLowerCase();
-      if (seenIds.has(h.id) || (nameKey && seenNames.has(nameKey))) continue;
-      seenIds.add(h.id);
-      if (nameKey) seenNames.add(nameKey);
-      out.push(h);
-    }
-    return out;
-  }, [habits]);
+  // Shared single source of truth with DashboardPage (deduplicated, excludes archived)
+  const habitSummary = useMemo(
+    () => getHabitSummary(habits, completions, todayStr, todayDayNameGlobal),
+    [habits, completions, todayStr, todayDayNameGlobal]
+  );
+  const activeHabits = habitSummary.activeHabits;
+  const pausedHabits = habitSummary.pausedHabits;
 
-  const activeHabits = useMemo(() => uniqueHabits.filter((h) => !h.paused), [uniqueHabits]);
-  const pausedHabits = useMemo(() => uniqueHabits.filter((h) => h.paused), [uniqueHabits]);
-
-  // Calculate both Today's progress and Weekly completion accurately from unique active habits
+  // Calculate weekly cells using the exact same activeHabits & today counts as DashboardPage
   const weeklyProgress = useMemo(() => {
     let totalCells = 0;
     let completedCells = 0;
-    let todayTotal = 0;
-    let todayCompleted = 0;
-    const todayDayName = todayDayNameGlobal;
 
     activeHabits.forEach((habit) => {
-      // Today count
-      let scheduledToday = true;
-      if (habit.frequency === "weekdays") scheduledToday = todayDayName !== "Sat" && todayDayName !== "Sun";
-      else if (habit.frequency === "weekends") scheduledToday = todayDayName === "Sat" || todayDayName === "Sun";
-      else if (habit.frequency === "custom") scheduledToday = safeDays(habit).includes(todayDayName);
-      if (scheduledToday) {
-        todayTotal++;
-        const doneToday = completions.some(
-          (c) => c.habitId === habit.id && c.date === todayStr && c.completed
-        );
-        if (doneToday) todayCompleted++;
-      }
-
-      // Weekly count
       weekDates.forEach((d) => {
         const dateStr = formatLocalDate(d);
         const dayName = getDayOfWeekName(d);
-
-        let isScheduled = true;
-        if (habit.frequency === "weekdays") isScheduled = dayName !== "Sat" && dayName !== "Sun";
-        else if (habit.frequency === "weekends") isScheduled = dayName === "Sat" || dayName === "Sun";
-        else if (habit.frequency === "custom") isScheduled = safeDays(habit).includes(dayName);
-
-        if (isScheduled) {
+        if (isHabitScheduledOnDay(habit, dayName)) {
           totalCells++;
           const isDone = completions.some(
-            (c) => c.habitId === habit.id && c.date === dateStr && c.completed
+            (c) => c && c.habitId === habit.id && c.date === dateStr && c.completed
           );
           if (isDone) completedCells++;
         }
       });
     });
 
-    return { totalCells, completedCells, todayTotal, todayCompleted };
-  }, [activeHabits, weekDates, completions, todayStr, todayDayNameGlobal]);
+    return {
+      totalCells,
+      completedCells,
+      todayTotal: habitSummary.todayTotal,
+      todayCompleted: habitSummary.todayCompleted,
+    };
+  }, [activeHabits, weekDates, completions, habitSummary]);
 
   const openCreateModal = () => {
     setEditingHabit(null);

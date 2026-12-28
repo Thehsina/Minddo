@@ -332,7 +332,7 @@ export async function processSamQuery({ message, chatHistory = [], contextData =
     if (pendingDraft.type === "task" && dInfo.isExplicitDate) {
       return {
         source: "local",
-        replyText: `Got it — I've updated **${pendingDraft.entities.title}** for ${dInfo.label}. Review and confirm below:`,
+        replyText: `Got it — I've updated "${pendingDraft.entities.title}" for ${dInfo.label}. Review and confirm below:`,
         intentType: "mutation",
         requiresConfirmation: true,
         confirmationPrompt: null,
@@ -364,7 +364,7 @@ export async function processSamQuery({ message, chatHistory = [], contextData =
       if (slot && (dInfo.isExplicitDate || pendingDraft.entities.isExplicitDate)) {
         return {
           source: "local",
-          replyText: `Great — adding **${pendingDraft.entities.mealName}** for ${slot} on ${dInfo.isExplicitDate ? dInfo.label : nextDate}. Review and confirm below:`,
+          replyText: `Great — adding "${pendingDraft.entities.mealName}" for ${slot} on ${dInfo.isExplicitDate ? dInfo.label : nextDate}. Review and confirm below:`,
           intentType: "mutation",
           requiresConfirmation: true,
           confirmationPrompt: null,
@@ -444,7 +444,7 @@ export async function processSamQuery({ message, chatHistory = [], contextData =
     if (rec && rec.ingredients?.length > 0) {
       return {
         source: rec.source || "recipe_cache",
-        replyText: `Here is the recipe for **${rec.dishName}** (${rec.cuisine}${rec.isApprox ? " · approx" : ""}):`,
+        replyText: `Here is the recipe for ${rec.dishName} (${rec.cuisine}${rec.isApprox ? " · approx" : ""}):`,
         intentType: "query",
         requiresConfirmation: false,
         confirmationPrompt: null,
@@ -528,7 +528,7 @@ export async function processSamQuery({ message, chatHistory = [], contextData =
     const taskTitle = actions[0].entities?.title || "this task";
     return {
       source: "local",
-      replyText: `Sure! When would you like to schedule **${taskTitle}**? (e.g. "today", "tomorrow", "January 7", or "next Sunday at 6pm")`,
+      replyText: `Sure! When would you like to schedule "${taskTitle}"? (e.g. "today", "tomorrow", "January 7", or "next Sunday at 6pm")`,
       intentType: "clarification",
       requiresConfirmation: false,
       confirmationPrompt: null,
@@ -559,13 +559,17 @@ export async function processSamQuery({ message, chatHistory = [], contextData =
     };
   });
 
+  const movedNote = actions.some((a) => a.entities?.movedToTomorrow)
+    ? "\n\nNote: A time earlier today had already passed, so I moved it to tomorrow at the same time."
+    : "";
+
   return {
     source: "local",
-    replyText: isMulti
+    replyText: (isMulti
       ? `I found ${actions.length} items in your message. Review and confirm below:`
       : isDelete
       ? "Please confirm if you want to proceed with this deletion."
-      : "I extracted the action below. Tap Confirm to save it to Minddo:",
+      : "I extracted the action below. Tap Confirm to save it to Minddo:") + movedNote,
     intentType,
     requiresConfirmation: isMulti || isDelete || isAmbiguous,
     confirmationPrompt: isMulti
