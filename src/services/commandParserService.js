@@ -288,7 +288,7 @@ const cleanTitle = (text = "") => {
 };
 
 const MULTI_TASK_ACTION_LOOKAHEAD =
-  "(?:\\b(?:add|create|new|start|build|buy|call|pay|submit|renew|book|schedule|finish|send|email|text|message|meet|pick\\s+up|go\\s+to|visit|clean|order|check|review|doctor|dentist|appointment|meeting|workout|gym|walk|read|drink|stretch|breathe|breathing|meditate|journal|spent|paid|expense|remind|plan|i\\s+spent|salary|received|remember|note|cook|make|eat|sadya|dosa|pasta|biryani|ramen|shawarma|quinoa)\\b)";
+  "(?:\\b(?:add|create|new|start|build|put|track|log|buy|need|call|pay|submit|renew|book|schedule|finish|send|email|text|message|meet|pick\\s+up|go\\s+to|visit|clean|order|check|review|doctor|dentist|appointment|meeting|workout|gym|walk|read|reading|drink|stretch|breathe|breathing|meditate|yoga|journal|spent|paid|bought|expense|remind|plan|i\\s+spent|salary|received|remember|note|write\\s+down|cook|make|eat|sadya|dosa|pasta|biryani|ramen|shawarma|quinoa|soup)\\b)";
 
 const isPureGroceryItemList = (text = "") => {
   const lower = String(text || "").toLowerCase();
@@ -492,7 +492,7 @@ export const extractMealName = (text = "") => {
     .replace(new RegExp(`\\b(?:on|by|for)?\\s*\\d{1,2}(?:st|nd|rd|th)?\\s+(?:of\\s+)?(?:${MONTH_NAMES_ALT})(?:,?\\s*\\d{4})?\\b`, "gi"), "")
     .replace(/\bin\s+\d+\s+(?:days?|weeks?)\b/gi, "")
     .replace(new RegExp(`\\b(?:today'?s?|tomorrow'?s?|tonight|this evening|yesterday|${WEEKDAY_NAMES_ALT}|this|next)\\b`, "gi"), "")
-    .replace(/\b(breakfast|lunch|dinner|snack|meal|food)\b/gi, "")
+    .replace(/\b(breakfast|lunch|dinner|snack|meal|food|plan|planner)\b/gi, "")
     .replace(/^(for|as|is|should be|on|to|in|at)\s+/i, "")
     .replace(/\s+(for|as|is|should be|on|to|in|at)$/i, "")
     .replace(/\s+/g, " ")
@@ -873,8 +873,9 @@ export const parseSingleCommand = (text = "", contextData = {}, convContext = nu
     !hasWriteActionVerb &&
     !isStandaloneNaturalTask &&
     !/\b(breakfast|lunch|dinner|snack|tonight)\b/i.test(lower) &&
-    !/\b(read|walk|exercise|workout|drink)\s+\d+/i.test(lower) &&
-    !(!isQuestionPattern && /\bhabit\b/i.test(lower) && /\b(daily|weekly|weekdays?|weekends?|every\s+day|\d+)\b/i.test(lower)) &&
+    !/\b(read|walk|exercise|workout|drink|track|yoga)\b/i.test(lower) &&
+    !(!isQuestionPattern && /\b(habit|every\s+(?:day|morning|evening|night|week)|daily)\b/i.test(lower)) &&
+    !(!isQuestionPattern && /^(?:note:?|remember(?:\s+that)?|write\s+down:?|take\s+a\s+note:?)\s+\S/i.test(trimmed)) &&
     !(!isQuestionPattern && /(?:^|[^a-z])(?:aed|inr|sar|qar|kwd|omr|bhd|pkr|bdt|php|gbp|usd|cad|aud|eur|dhs|rs|[₹$£€])\s*\d|\d\s*(?:aed|inr|sar|qar|kwd|omr|bhd|pkr|bdt|php|gbp|usd|cad|aud|eur|dhs|rs|[₹$£€])(?:$|[^a-z])/i.test(trimmed))
   ) {
     const { queryType, answer } = evaluateQueryIntent(trimmed, contextData);
@@ -1015,20 +1016,30 @@ export const parseSingleCommand = (text = "", contextData = {}, convContext = nu
     };
   }
 
-  // D. GROCERY (only when user explicitly mentions grocery / shopping list — bare "Buy milk tomorrow" goes to Tasks!)
+  // D. GROCERY (explicit grocery/shopping list OR bare "buy milk eggs" / "need milk eggs" without a date word — bare "Buy milk tomorrow" stays a Task!)
+  const hasStapleMultiItems =
+    /^(?:buy|need|get)\s+/i.test(lower) &&
+    !dateInfo.isExplicitDate &&
+    (lower.match(/\b(milk|eggs?|bread|butter|rice|pasta|cheese|yogurt|spinach|onion|onions|tomato|tomatoes|potato|potatoes|apple|apples|banana|bananas|chicken|flour|sugar|salt|oil|tea|coffee|fruits?|vegetables?|veggies?)\b/gi) || []).length >= 2;
   const isGrocery =
-    /\b(to\s+(?:my\s+)?grocer(?:y|ies)|grocery\s+list|shopping\s+list)\b/i.test(lower) &&
-    (hasWriteActionVerb || /^(add|need|buy)\s+/i.test(lower));
+    (/\b(to\s+(?:my\s+)?grocer(?:y|ies)|grocery\s+list|shopping\s+list)\b/i.test(lower) &&
+      (hasWriteActionVerb || /^(add|need|buy)\s+/i.test(lower))) ||
+    hasStapleMultiItems;
   if (isGrocery) {
     const cleanListText = trimmed
-      .replace(/add|to my grocery list|to groceries|to grocery|i need|buy/gi, "")
+      .replace(/\b(add|to my grocery list|to groceries|to grocery|i need|need|buy|get)\b/gi, "")
       .trim();
 
-    const items = cleanListText
+    let items = cleanListText
       .split(/\s*,\s*|\s+\band\s+/i)
       .map((item) => item.trim())
-      .filter(Boolean)
-      .map((item) => item.charAt(0).toUpperCase() + item.slice(1));
+      .filter(Boolean);
+
+    // If user wrote space-separated staples like "milk eggs" (no comma), split cleanly
+    if (items.length === 1 && hasStapleMultiItems && /\s+/.test(items[0])) {
+      items = items[0].split(/\s+/).filter(Boolean);
+    }
+    items = items.map((item) => item.charAt(0).toUpperCase() + item.slice(1));
 
     console.log("[CommandCenter Router]", { input: trimmed, topIntent: "CREATE", entity: "GROCERY", actionOrQuery: "ACTION", confidence: 0.92, finalRoute: "createGrocery" });
     return {
@@ -1045,7 +1056,7 @@ export const parseSingleCommand = (text = "", contextData = {}, convContext = nu
 
   // E. HABIT (clean name, extracted amount+unit target, frequency daily/weekly/weekdays/weekends, category Health/Personal)
   const isHabit =
-    /\b(habit|walked|walk\s+\d+|workout|meditated|drank.*water|drink\s+.*water|drink\s+\d+\s*(?:l|ml|liters?|litres?|glasses?|cups?)|exercise|gym|read\s+\d+\s+pages|running|run\s+\d+|journaled)\b/i.test(lower) &&
+    /\b(habit|track|walked|walk\s+\d+|workout|meditat(?:e|ed|ing|ion)|yoga|stretch(?:ing)?|drank.*water|drink\s+.*water|drink\s+\d+\s*(?:l|ml|liters?|litres?|glasses?|cups?)|exercise|gym|read(?:ing)?\s+(?:\d+\s+pages|every\s+day|daily)|running|run\s+\d+|journaled|every\s+(?:day|morning|evening|night))\b/i.test(lower) &&
     !isQuestionPattern &&
     !isRecipeRequest;
   if (isHabit) {
@@ -1070,10 +1081,10 @@ export const parseSingleCommand = (text = "", contextData = {}, convContext = nu
     else if (/\bweekly|every\s+week|once\s+a\s+week\b/i.test(lower)) frequency = "weekly";
 
     let habitName = trimmed
-      .replace(/^(?:please\s+)?(?:add|create|new|start|build|make|set|log|remind\s+me(?:\s+to)?)\s+(?:(?:a|an|new)\s+)?(?:habit(?:\s+(?:to|for|of))?:?\s*)?/i, "")
+      .replace(/^(?:please\s+)?(?:add|create|new|start|build|make|set|log|track|remind\s+me(?:\s+to)?)\s+(?:(?:a|an|new)\s+)?(?:habit(?:\s+(?:to|for|of))?:?\s*)?/i, "")
       .replace(/^(?:to\s+)/i, "")
       .replace(/\b\d+(?:\.\d+)?\s*(?:l|ml|liters?|litres?|glasses?|cups?|mins?|minutes?|hrs?|hours?|pages?|steps?|km)\b/gi, "")
-      .replace(/\b(?:of|daily|every\s+day|everyday|weekly|every\s+week|once\s+a\s+week|weekdays?|weekends?|i|mark|complete|completed|did|today|tomorrow)\b/gi, "")
+      .replace(/\b(?:of|daily|every\s+(?:day|morning|evening|night|week)|everyday|weekly|once\s+a\s+week|weekdays?|weekends?|i|mark|complete|completed|did|today|tomorrow)\b/gi, "")
       .replace(/\bhabit$/i, "")
       .replace(/\s+/g, " ")
       .trim();
@@ -1082,7 +1093,9 @@ export const parseSingleCommand = (text = "", contextData = {}, convContext = nu
     else if (/\bwalk(ed|ing)?\b/i.test(lower) && !isExplicitCreate) habitName = "Walk";
     else if (/\bexercise\b/i.test(lower)) habitName = "Exercise";
     else if (/\bworkout|gym\b/i.test(lower) && !isExplicitCreate) habitName = "Workout";
-    else if (/\bread\b/i.test(lower)) habitName = "Read";
+    else if (/\byoga\b/i.test(lower) && !isExplicitCreate) habitName = "Yoga";
+    else if (/\bread\b/i.test(lower) && !/\breading\b/i.test(lower)) habitName = "Read";
+    else if (/\breading\b/i.test(lower)) habitName = "Reading";
     else if (/\bmeditat(e|ed|ing|ion)\b/i.test(lower) && !isExplicitCreate) habitName = "Meditation";
     else if (!habitName) habitName = "Daily Habit";
     else habitName = habitName
@@ -1160,11 +1173,11 @@ export const parseSingleCommand = (text = "", contextData = {}, convContext = nu
     };
   }
 
-  // G. NOTE
-  const isNote = /^remember that/i.test(lower) || /^note:?/i.test(lower) || /^take a note/i.test(lower) || /^save note/i.test(lower);
+  // G. NOTE (also handles "note wifi password idea", "write down ...", "remember ...")
+  const isNote = /^(?:remember(?:\s+that)?|note:?|take\s+a\s+note:?|save\s+note:?|write\s+down:?)\s+/i.test(lower);
   if (isNote) {
     let heading = trimmed
-      .replace(/^remember that|^note:?|^take a note:?|^save note:?/gi, "")
+      .replace(/^(?:remember(?:\s+that)?|note:?|take\s+a\s+note:?|save\s+note:?|write\s+down:?)\s+/i, "")
       .trim();
     heading = heading ? heading.charAt(0).toUpperCase() + heading.slice(1) : "Note";
 

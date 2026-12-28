@@ -2,6 +2,7 @@
 // Unified, XSS-safe markdown renderer (pure React elements, no dangerouslySetInnerHTML).
 // Used identically across Sam AI and Notes (card + View modal, real + demo).
 // Supports:
+//   - Fenced code blocks (```lang ... ```) -> <pre><code>
 //   - # / ## / ### headings -> bold block line (no raw #)
 //   - **bold** -> <strong>
 //   - *italic* -> <em>
@@ -10,7 +11,8 @@
 //   - - / * bullet lists -> clean bullet rows
 //   - 1. numbered lists
 //   - `inline code` -> styled <code> pill (no raw backticks)
-//   - [label](https://...) -> safe external link (no raw []() markers; blocks javascript:/data: URLs)
+//   - [label](https://...) -> safe external link
+//   - Bare URLs (https://... / http://...) -> clickable safe external link
 
 import React from "react";
 
@@ -18,6 +20,7 @@ const SAFE_URL_REGEX = /^(https?:\/\/|mailto:)/i;
 
 export function stripMarkdownMarkers(text = "") {
   return String(text ?? "")
+    .replace(/```[a-zA-Z0-9_-]*\n?([\s\S]*?)```/g, "$1")
     .replace(/^#{1,6}\s+/gm, "")
     .replace(/^-\s+\[[xX]\]\s+/gm, "✓ ")
     .replace(/^-\s+\[\s\]\s+/gm, "○ ")
@@ -29,6 +32,34 @@ export function stripMarkdownMarkers(text = "") {
     .replace(/\*\*/g, "")
     .replace(/~~/g, "")
     .replace(/`/g, "");
+}
+
+function renderBareUrls(segment = "", keyPrefix = "u") {
+  const urlRegex = /(https?:\/\/[^\s<>"')]+)/g;
+  const parts = String(segment ?? "").split(urlRegex);
+  return parts.map((part, idx) => {
+    const key = `${keyPrefix}-${idx}`;
+    if (/^https?:\/\//i.test(part)) {
+      const trailingMatch = part.match(/([.,;!?]+)$/);
+      const trailing = trailingMatch ? trailingMatch[1] : "";
+      const cleanUrl = trailing ? part.slice(0, -trailing.length) : part;
+      return (
+        <React.Fragment key={key}>
+          <a
+            href={cleanUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={(e) => e.stopPropagation()}
+            className="underline decoration-[#703ceb]/60 text-[#703ceb] dark:text-[#c5aefa] hover:text-[#5f2fd0] font-medium break-all"
+          >
+            {cleanUrl}
+          </a>
+          {trailing}
+        </React.Fragment>
+      );
+    }
+    return <React.Fragment key={key}>{part}</React.Fragment>;
+  });
 }
 
 function renderInlineTokens(line = "", keyPrefix = "l") {
@@ -94,20 +125,17 @@ function renderInlineTokens(line = "", keyPrefix = "l") {
       );
     }
 
-    // Strip any stray unmatched markdown markers
+    // Strip any stray unmatched markdown markers and linkify bare URLs
     const cleaned = part.replace(/\*\*/g, "").replace(/~~/g, "").replace(/`/g, "");
-    return <React.Fragment key={key}>{cleaned}</React.Fragment>;
+    return renderBareUrls(cleaned, key);
   });
 }
 
-export function renderSamText(text = "") {
-  const raw = String(text ?? "");
-  if (!raw) return null;
-
-  const lines = raw.split(/\r?\n/);
+function renderTextBlock(block = "", blockIdx = 0) {
+  const lines = String(block ?? "").split(/\r?\n/);
 
   return lines.map((line, lineIdx) => {
-    const key = `sam-line-${lineIdx}`;
+    const key = `sam-b${blockIdx}-l${lineIdx}`;
     const trimmed = line.trim();
 
     if (!trimmed) {
@@ -176,6 +204,32 @@ export function renderSamText(text = "") {
         {renderInlineTokens(line, key)}
       </div>
     );
+  });
+}
+
+export function renderSamText(text = "") {
+  const raw = String(text ?? "");
+  if (!raw) return null;
+
+  // Split out fenced code blocks first so content inside ```...``` is preserved verbatim
+  const fenceRegex = /(```[a-zA-Z0-9_-]*\r?\n[\s\S]*?```)/g;
+  const blocks = raw.split(fenceRegex);
+
+  return blocks.map((block, idx) => {
+    const key = `sam-block-${idx}`;
+    const fenceMatch = block.match(/^```([a-zA-Z0-9_-]*)\r?\n([\s\S]*?)```$/);
+    if (fenceMatch) {
+      const code = fenceMatch[2].replace(/\r?\n$/, "");
+      return (
+        <pre
+          key={key}
+          className="my-1.5 overflow-x-auto rounded-xl bg-slate-900 text-slate-100 p-2.5 text-[11px] font-mono leading-relaxed border border-slate-700/80"
+        >
+          <code>{code}</code>
+        </pre>
+      );
+    }
+    return <React.Fragment key={key}>{renderTextBlock(block, idx)}</React.Fragment>;
   });
 }
 

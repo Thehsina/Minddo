@@ -1,4 +1,4 @@
-const CACHE_NAME = 'minddo-cache-v8';
+const CACHE_NAME = 'minddo-cache-v9';
 const CORE_ASSETS = [
   '/',
   '/index.html',

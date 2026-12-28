@@ -435,6 +435,7 @@ export async function processSamQuery({ message, chatHistory = [], contextData =
   const candidateClauses = splitMultiCommands(rawText);
   if (candidateClauses.length >= 2) {
     const collectedActions = [];
+    const uncertainClauses = [];
     let attachedRecipe = null;
     for (const clause of candidateClauses) {
       // Handle meal+recipe clauses like "add ZZ quinoa recipe tomorrow dinner" cleanly
@@ -459,8 +460,10 @@ export async function processSamQuery({ message, chatHistory = [], contextData =
         },
         []
       );
+      let clauseMatched = false;
       for (const act of subResults || []) {
         if (!act || act.type === "query") continue;
+        clauseMatched = true;
         const t = (act.type || "").toLowerCase();
         let actionType = "CREATE_TASK";
         if (t === "expense" || t === "income") actionType = "CREATE_EXPENSE";
@@ -468,13 +471,20 @@ export async function processSamQuery({ message, chatHistory = [], contextData =
         else if (t === "grocery") actionType = "CREATE_GROCERY";
         else if (t === "habit") actionType = "CREATE_HABIT";
         else if (t === "note") actionType = "CREATE_NOTE";
-        else if (t === "reminder") actionType = "CREATE_REMINDER";
+        // In multi-intent bundles, "Remind me to call clinic tomorrow 9am" becomes a scheduled Task
+        // so it saves directly to Tasks with its date & time (matching Task/Meal/Habit/Expense preview counts).
+        else if (t === "reminder") actionType = "CREATE_TASK";
 
         const entities = { ...(act.entities || {}) };
+        if (t === "reminder") {
+          entities.dueDate = entities.date || context.today;
+          entities.priority = entities.priority || "Medium";
+          entities.category = entities.category || "Personal";
+        }
         if (actionType === "CREATE_MEAL" && entities.mealName) {
           entities.mealName = String(entities.mealName)
-            .replace(/^(?:please\s+)?(?:add|create|make|cook|plan|log)\s+/i, "")
-            .replace(/\b(?:recipe|meal)\b/gi, "")
+            .replace(/^(?:please\s+)?(?:add|create|make|cook|plan|put|log)\s+/i, "")
+            .replace(/\b(?:recipe|meal|plan|planner)\b/gi, "")
             .replace(/\s+/g, " ")
             .trim();
           if (clauseHasRecipe && entities.mealName && !attachedRecipe) {
@@ -493,7 +503,7 @@ export async function processSamQuery({ message, chatHistory = [], contextData =
         }
         if (actionType === "CREATE_EXPENSE" && entities.title) {
           entities.title = String(entities.title)
-            .replace(/^(?:please\s+)?(?:add|create|log|record|spent|paid)\s+/i, "")
+            .replace(/^(?:please\s+)?(?:add|create|log|record|spent|paid|bought\s+for)\s+/i, "")
             .replace(/\bexpense\b/gi, "")
             .replace(/\s+/g, " ")
             .trim();
@@ -503,15 +513,26 @@ export async function processSamQuery({ message, chatHistory = [], contextData =
         }
         collectedActions.push({ type: actionType, entities, rawItem: act });
       }
+      if (!clauseMatched) {
+        uncertainClauses.push(clause);
+      }
     }
 
-    if (collectedActions.length >= 2) {
+    if (collectedActions.length >= 1) {
+      const skippedNote =
+        uncertainClauses.length > 0
+          ? `\n\nI wasn't sure about: "${uncertainClauses.join('", "')}" — please tell me what you'd like to do with it.`
+          : "";
       return {
         source: "local",
-        replyText: `I found ${collectedActions.length} items in your message. Review each card and tap Confirm to save all:`,
-        intentType: "brain_dump",
+        replyText:
+          (collectedActions.length > 1
+            ? `I found ${collectedActions.length} items in your message. Review each card and tap Confirm to save all:`
+            : "I extracted the item below. Review and tap Confirm:") + skippedNote,
+        intentType: collectedActions.length > 1 ? "brain_dump" : "mutation",
         requiresConfirmation: true,
-        confirmationPrompt: "Review and edit each item before saving:",
+        confirmationPrompt:
+          collectedActions.length > 1 ? "Review and edit each item before saving:" : null,
         recipe: attachedRecipe,
         actions: collectedActions,
       };
