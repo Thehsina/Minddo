@@ -12,7 +12,7 @@ import {
 } from "../utils/localeData";
 import { supabase, isSupabaseConfigured } from "../supabase";
 import { useSelector, useDispatch } from "react-redux";
-import { resetReduxStoreForExit } from "../demo/demoSession";
+import { resetReduxStoreForExit, startSupabaseDemoSession } from "../demo/demoSession";
 import {
   Bell,
   Moon,
@@ -100,6 +100,7 @@ export default function SettingsPage() {
   const [changingPassword, setChangingPassword] = useState(false);
   const [showPasswordModal, setShowPasswordModal] = useState(false);
   const [showDeleteAccountModal, setShowDeleteAccountModal] = useState(false);
+  const [demoResetDone, setDemoResetDone] = useState(false);
   const [deletingAccount, setDeletingAccount] = useState(false);
   const [deleteAccountError, setDeleteAccountError] = useState("");
 
@@ -745,14 +746,28 @@ export default function SettingsPage() {
               <h3 className="text-xs sm:text-sm font-semibold text-slate-900 dark:text-white leading-tight truncate">
                 {isDemo ? "Demo Session" : "Active Session"}
               </h3>
-              <p className="text-[10px] sm:text-xs text-slate-500 dark:text-slate-400 truncate mt-0.5">
+              <p className="text-[10px] sm:text-xs text-slate-500 dark:text-slate-400 mt-0.5 leading-snug">
                 {isDemo ? "Exploring as " : "Signed in as "}
                 <span className="font-medium text-slate-700 dark:text-slate-300">{displayName}</span>
+                {isDemo && " · Demo data & Sam chat reset on Exit (theme & font size stay saved)."}
               </p>
             </div>
           </div>
 
           <div className="flex w-full gap-2 sm:w-auto sm:shrink-0">
+            {isDemo && (
+              <button
+                type="button"
+                onClick={async () => {
+                  await startSupabaseDemoSession(dispatch);
+                  setDemoResetDone(true);
+                  setTimeout(() => setDemoResetDone(false), 3000);
+                }}
+                className="inline-flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-xs font-semibold text-amber-800 transition-all hover:bg-amber-100 dark:border-amber-600/40 dark:bg-amber-500/15 dark:text-amber-200 sm:flex-none sm:px-3 sm:py-2 cursor-pointer"
+              >
+                {demoResetDone ? "Reset!" : "Reset Demo"}
+              </button>
+            )}
             <button
               type="button"
               onClick={handleLogout}

@@ -376,7 +376,7 @@ export default function TaskList({ tasks }) {
             </div>
           </div>
 
-          <div className="flex items-center gap-0.5 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity shrink-0">
+          <div className="flex items-center gap-0.5 opacity-100 transition-opacity shrink-0">
             <button
               type="button"
               onClick={() => openInfo(task)}

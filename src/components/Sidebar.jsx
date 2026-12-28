@@ -12,6 +12,7 @@ import {
   Settings,
   UserCircle2,
   LogOut,
+  Sparkles,
 } from "lucide-react";
 import { useSelector, useDispatch } from "react-redux";
 import { supabase, isSupabaseConfigured, getCurrentUser } from "../supabase";
@@ -30,6 +31,7 @@ const navLinks = [
   { path: "/meal-planner", label: "Meal Planner", icon: Utensils },
   { path: "/expenses", label: "Expenses", icon: Receipt },
   { path: "/notes", label: "Notes", icon: FileText },
+  { path: "/sam", label: "Sam AI", icon: Sparkles },
 ];
 
 export default function Sidebar() {
@@ -94,7 +96,8 @@ export default function Sidebar() {
         {navLinks.map(({ path, label, icon: Icon }) => {
           const isCurrent =
             location.pathname === path ||
-            (path === "/expenses" && location.pathname === "/money");
+            (path === "/expenses" && location.pathname === "/money") ||
+            (path === "/sam" && location.pathname === "/command-center");
           return (
             <NavLink
               key={path}

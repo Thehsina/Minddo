@@ -761,8 +761,8 @@ export default function ExpensesPage() {
               )}
             </div>
 
-            {/* Horizontal Scrolling Category Chips */}
-            <div className="flex items-center gap-1 overflow-x-auto py-0.5 no-scrollbar shrink-0 max-w-full">
+            {/* Category Chips (wrap cleanly on mobile so every filter is visible) */}
+            <div className="flex flex-wrap items-center gap-1.5 py-0.5 shrink-0 max-w-full">
               <button
                 onClick={() => setSelectedCategory("All")}
                 className={`rounded-lg px-2 py-0.5 text-[10px] sm:text-[11px] font-bold whitespace-nowrap transition cursor-pointer shrink-0 ${
@@ -801,8 +801,20 @@ export default function ExpensesPage() {
                     ? "No records match your active search or filters."
                     : "Add your first income or expense for this month."
                 }
-                actionLabel="Add Transaction"
-                onAction={() => openAddModal("expense")}
+                actionLabel={
+                  searchQuery || selectedCategory !== "All" || typeFilter !== "All"
+                    ? "Clear filters"
+                    : "Add Transaction"
+                }
+                onAction={() => {
+                  if (searchQuery || selectedCategory !== "All" || typeFilter !== "All") {
+                    setSearchQuery("");
+                    setSelectedCategory("All");
+                    setTypeFilter("All");
+                  } else {
+                    openAddModal("expense");
+                  }
+                }}
                 className="my-2"
               />
             ) : (

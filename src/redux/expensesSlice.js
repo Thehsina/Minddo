@@ -28,24 +28,72 @@ export const EXPENSE_CATEGORIES = [
 
 export const CATEGORIES = EXPENSE_CATEGORIES;
 
-export const normalizeExpenseItem = (item = {}) => ({
-  id: item.id || `expense-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`,
-  type: item.type || item.transaction_type || "expense",
-  amount: typeof item.amount === "number" ? item.amount : parseFloat(item.amount) || 0,
-  currency: item.currency || "AED",
-  description: item.description || "",
-  category: item.category || "Other",
-  paymentMethod: item.paymentMethod || item.payment_method || "Bank Transfer",
-  date: item.date || new Date().toISOString().slice(0, 10),
-  note: item.note || "",
-  receiptUrl: item.receiptUrl || item.receipt_url || null,
-  receiptName: item.receiptName || item.receipt_name || null,
-  source: item.source || "manual",
-  aiExtracted: Boolean(item.aiExtracted || item.ai_extracted),
-  aiConfidence: item.aiConfidence || item.ai_confidence || null,
-  createdAt: item.createdAt || item.created_at || new Date().toISOString(),
-  updatedAt: item.updatedAt || item.updated_at || new Date().toISOString(),
-});
+const EXPENSE_CATEGORY_ALIAS_MAP = {
+  utilities: "Bills",
+  utility: "Bills",
+  dewa: "Bills",
+  electricity: "Bills",
+  water: "Bills",
+  internet: "Bills",
+  phone: "Bills",
+  rent: "Bills",
+  bills: "Bills",
+  "bills & utilities": "Bills",
+  "dining out": "Food & Dining",
+  dining: "Food & Dining",
+  food: "Food & Dining",
+  restaurant: "Food & Dining",
+  cafe: "Food & Dining",
+  coffee: "Food & Dining",
+  "food & dining": "Food & Dining",
+  grocery: "Groceries",
+  groceries: "Groceries",
+  medical: "Health",
+  healthcare: "Health",
+  doctor: "Health",
+  pharmacy: "Health",
+  transportation: "Transport",
+  fuel: "Transport",
+  petrol: "Transport",
+  taxi: "Transport",
+  uber: "Transport",
+  careem: "Transport",
+  travel: "Transport",
+};
+
+export const normalizeExpenseCategory = (cat = "", type = "expense") => {
+  const raw = String(cat || "").trim();
+  if (!raw) return "Other";
+  if (type === "income") {
+    const incHit = INCOME_CATEGORIES.find((c) => c.id.toLowerCase() === raw.toLowerCase());
+    return incHit ? incHit.id : raw;
+  }
+  const expHit = EXPENSE_CATEGORIES.find((c) => c.id.toLowerCase() === raw.toLowerCase());
+  if (expHit) return expHit.id;
+  return EXPENSE_CATEGORY_ALIAS_MAP[raw.toLowerCase()] || raw;
+};
+
+export const normalizeExpenseItem = (item = {}) => {
+  const type = item.type || item.transaction_type || "expense";
+  return {
+    id: item.id || `expense-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`,
+    type,
+    amount: typeof item.amount === "number" ? item.amount : parseFloat(item.amount) || 0,
+    currency: item.currency || "AED",
+    description: item.description || "",
+    category: normalizeExpenseCategory(item.category || "Other", type),
+    paymentMethod: item.paymentMethod || item.payment_method || "Bank Transfer",
+    date: item.date || new Date().toISOString().slice(0, 10),
+    note: item.note || "",
+    receiptUrl: item.receiptUrl || item.receipt_url || null,
+    receiptName: item.receiptName || item.receipt_name || null,
+    source: item.source || "manual",
+    aiExtracted: Boolean(item.aiExtracted || item.ai_extracted),
+    aiConfidence: item.aiConfidence || item.ai_confidence || null,
+    createdAt: item.createdAt || item.created_at || new Date().toISOString(),
+    updatedAt: item.updatedAt || item.updated_at || new Date().toISOString(),
+  };
+};
 
 const expensesSlice = createSlice({
   name: "expenses",

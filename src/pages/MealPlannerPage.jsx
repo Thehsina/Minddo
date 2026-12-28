@@ -237,11 +237,18 @@ export default function MealPlannerPage() {
   };
 
   // Debounced Auto-Suggestion trigger when user stops typing dish name
+  // Also immediately clears stale ingredients if the dish name is edited away from the previous suggestion!
   useEffect(() => {
     if (!showAddModal) return;
     const trimmed = mealName.trim();
-    if (trimmed.length < 2) return;
     if (trimmed === suggestedForMealName) return;
+
+    if (suggestedForMealName && trimmed !== suggestedForMealName) {
+      setIngredientsList([]);
+      setSuggestedForMealName("");
+      setSuggestionError("");
+    }
+    if (trimmed.length < 2) return;
 
     const timer = setTimeout(() => {
       handleFetchIngredientsSuggestions(trimmed);
@@ -320,7 +327,24 @@ export default function MealPlannerPage() {
           resolvedDateStr = formatLocalDate(weekDates[dIdx]);
         }
       } else {
-        if (weekDates[0]) {
+        // Default to the next FREE meal slot in the current week instead of always picking an occupied slot
+        let picked = false;
+        for (const dObj of weekDates) {
+          const dStr = formatLocalDate(dObj);
+          const dayFull = DAYS_OF_WEEK[dObj.getDay() === 0 ? 6 : dObj.getDay() - 1]?.full || DAYS_OF_WEEK[0].full;
+          for (const slot of ["breakfast", "lunch", "dinner"]) {
+            const occupied = getMealForSlot(dObj, dayFull, slot);
+            if (!occupied) {
+              resolvedDateStr = dStr;
+              resolvedDayFull = dayFull;
+              resolvedType = slot;
+              picked = true;
+              break;
+            }
+          }
+          if (picked) break;
+        }
+        if (!picked && weekDates[0]) {
           resolvedDateStr = formatLocalDate(weekDates[0]);
           resolvedDayFull = DAYS_OF_WEEK[0].full;
         }

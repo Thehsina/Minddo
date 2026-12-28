@@ -1118,7 +1118,7 @@ export default function UniversalCommandCenter({ compact = false, onSaveSuccess 
                     onClick={() => {
                       setParsedResults([]);
                       setConfirmationPromptText(null);
-                      setStatusMessage(null);
+                      setStatusMessage({ type: "info", text: "Cancelled — nothing was saved." });
                     }}
                     className="p-1 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer disabled:opacity-40"
                   >
@@ -1541,7 +1541,10 @@ export default function UniversalCommandCenter({ compact = false, onSaveSuccess 
                             <div className="flex items-center gap-1.5">
                               <button
                                 type="button"
-                                onClick={() => setParsedResults((prev) => prev.filter((_, idx) => idx !== index))}
+                                onClick={() => {
+                                  setParsedResults((prev) => prev.filter((_, idx) => idx !== index));
+                                  setStatusMessage({ type: "info", text: "Skipped — nothing was saved for that item." });
+                                }}
                                 className="rounded-md bg-white px-2 py-0.5 text-[10px] font-bold text-slate-700 border border-slate-300 hover:bg-slate-100 cursor-pointer"
                               >
                                 Skip
@@ -1603,7 +1606,7 @@ export default function UniversalCommandCenter({ compact = false, onSaveSuccess 
                     onClick={() => {
                       setParsedResults([]);
                       setConfirmationPromptText(null);
-                      setStatusMessage(null);
+                      setStatusMessage({ type: "info", text: "Cancelled — nothing was saved." });
                     }}
                     className="min-h-[38px] rounded-xl border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-600 transition hover:bg-slate-100 dark:border-slate-800 dark:text-slate-300 dark:hover:bg-slate-800 cursor-pointer disabled:opacity-40"
                   >

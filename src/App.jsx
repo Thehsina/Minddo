@@ -1,5 +1,5 @@
 import React, { Suspense, lazy, useEffect, useRef } from "react";
-import { BrowserRouter, Routes, Route, Navigate, useNavigate } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate, useNavigate, useLocation } from "react-router-dom";
 import { useDispatch } from "react-redux";
 
 import LoginPage from "./pages/LoginPage";
@@ -46,6 +46,7 @@ function RouteFallback() {
 function DemoRouteLauncher() {
   const dispatch = useDispatch();
   const navigate = useNavigate();
+  const location = useLocation();
   const { setUser } = useAuth();
   const { activateDemoLocale } = useLocale();
 
@@ -74,6 +75,7 @@ function AppContent() {
   const { hideSplash } = useSplash();
   const dispatch = useDispatch();
   const navigate = useNavigate();
+  const location = useLocation();
 
   const startupDoneRef = useRef(false);
 
@@ -167,7 +169,7 @@ function AppContent() {
   }, [checkAuth, dispatch, navigate, hideSplash]);
 
   return (
-    <ErrorBoundary>
+    <ErrorBoundary resetKey={location.pathname}>
       <ReminderCenter />
       <Suspense fallback={<RouteFallback />}>
         <Routes>

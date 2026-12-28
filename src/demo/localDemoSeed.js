@@ -170,8 +170,8 @@ export function buildLocalDemoSeed(referenceDate = new Date()) {
   const expenses = [
     { id: "demo-exp-1", type: "income", amount: 8500, currency: "AED", description: "Monthly Salary", category: "Salary", paymentMethod: "Bank Transfer", date: monthStart, note: "Direct deposit", source: "manual" },
     { id: "demo-exp-2", type: "expense", amount: 186.5, currency: "AED", description: "Weekly Groceries", category: "Groceries", paymentMethod: "Card", date: yesterday, note: "Fresh produce & dairy", source: "manual" },
-    { id: "demo-exp-3", type: "expense", amount: 64, currency: "AED", description: "Coffee & Lunch", category: "Dining Out", paymentMethod: "Card", date: threeDaysAgo, note: "Team lunch", source: "manual" },
-    { id: "demo-exp-4", type: "expense", amount: 210, currency: "AED", description: "Electricity & Water", category: "Utilities", paymentMethod: "Online", date: twoDaysAgo, note: "Monthly bill", source: "manual" },
+    { id: "demo-exp-3", type: "expense", amount: 64, currency: "AED", description: "Coffee & Lunch", category: "Food & Dining", paymentMethod: "Card", date: threeDaysAgo, note: "Team lunch", source: "manual" },
+    { id: "demo-exp-4", type: "expense", amount: 210, currency: "AED", description: "Electricity & Water", category: "Bills", paymentMethod: "Online", date: twoDaysAgo, note: "Monthly bill", source: "manual" },
   ];
 
   const notes = [

@@ -14,7 +14,7 @@ import {
   deleteGroceryItem,
   mapGroceryFromDb,
 } from "../redux/grocerySlice";
-import { supabase, isSupabaseConfigured } from "../supabase";
+import { supabase, isSupabaseConfigured, isLocalDemo } from "../supabase";
 import {
   Edit2,
   Trash2,
@@ -604,10 +604,10 @@ export default function GroceryList() {
             {filteredGroups.length === 0 ? (
               <EmptyState
                 icon={ShoppingBag}
-                title={`No groceries for ${listType === "monthly" ? "this month" : "this week"}`}
-                description="Add your first item above to organize your shopping list."
-                actionLabel="Add grocery item"
-                onAction={() => newItemInputRef.current?.focus()}
+                title={search.trim() ? "No matching groceries" : `No groceries for ${listType === "monthly" ? "this month" : "this week"}`}
+                description={search.trim() ? `Nothing matched "${search.trim()}".` : "Add your first item above to organize your shopping list."}
+                actionLabel={search.trim() ? "Clear search" : "Add grocery item"}
+                onAction={() => (search.trim() ? setSearch("") : newItemInputRef.current?.focus())}
                 className="my-4"
               />
             ) : (

@@ -499,12 +499,30 @@ const PROTEIN_MODIFIERS = [
   { key: "mushroom", label: "Sliced mushrooms", quantity: "150", unit: "g", stepHint: "Sauté sliced mushrooms until golden and tender." },
 ];
 
-const normalizeRecipeKey = (val = "") =>
-  String(val || "")
+const RECIPE_TYPOS = [
+  [/\bchiken|chikn|chcken|chickn\b/g, "chicken"],
+  [/\bpsta|pastaa\b/g, "pasta"],
+  [/\bbiriyani|briyani|biryni\b/g, "biryani"],
+  [/\bshawrma|shwarma|shawerma\b/g, "shawarma"],
+  [/\bsalmn|samon\b/g, "salmon"],
+  [/\bpanckes|pancak\b/g, "pancakes"],
+  [/\bsadyaa|sadhya\b/g, "sadya"],
+  [/\bdosaa|dhosa\b/g, "dosa"],
+  [/\bramn|ramin\b/g, "ramen"],
+  [/\bfalafal|falafle\b/g, "falafel"],
+];
+
+const normalizeRecipeKey = (val = "") => {
+  let out = String(val || "")
     .toLowerCase()
     .replace(/[^a-z0-9\s]+/g, " ")
     .replace(/\s+/g, " ")
     .trim();
+  for (const [rx, rep] of RECIPE_TYPOS) {
+    out = out.replace(rx, rep);
+  }
+  return out;
+};
 
 const toDisplayTitle = (val = "") =>
   String(val || "")

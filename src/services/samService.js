@@ -1,4 +1,5 @@
 import { parseUniversalCommand, parseNaturalDate, parseTime, parseAmount } from "./commandParserService";
+import { getWeekdayName } from "../utils/dateUtils";
 import { formatMoney } from "../utils/localeData";
 import { getRecipeForDish } from "./recipeService";
 
@@ -409,6 +410,109 @@ export async function processSamQuery({ message, chatHistory = [], contextData =
         };
       }
     }
+  }
+
+  // Compound recipe + optional meal plan + optional grocery list request
+  // Handles:
+  //   "Give me a chicken pasta recipe for dinner tomorrow and add its ingredients to my grocery list"
+  //   "Sadya recipe lunch tomorrow add ingredients"
+  //   "ramen dinner Friday grocery"
+  const parseCompoundRecipeRequest = (text = "") => {
+    const raw = String(text || "").trim().replace(/[?!.]+$/g, "").trim();
+    const lowerText = raw.toLowerCase();
+    const wantsGrocery = /\b(grocer(?:y|ies)|add\s+(?:its\s+|the\s+)?ingredients|shopping\s+list)\b/i.test(lowerText);
+    const hasRecipeWord = /\b(recipe|how\s+to\s+make|how\s+do\s+i\s+make|ingredients)\b/i.test(lowerText);
+    const slotMatch = lowerText.match(/\b(breakfast|lunch|dinner|snack)\b/i);
+    const wantsMeal = Boolean(slotMatch);
+
+    if (!wantsGrocery || (!hasRecipeWord && !wantsMeal)) {
+      return null;
+    }
+
+    const mealType = slotMatch ? slotMatch[1].toLowerCase() : null;
+    const dInfo = parseNaturalDate(raw, null, context.today);
+
+    // Strip command, meal slot, date, and grocery clauses to isolate clean dish name
+    let dish = raw
+      .replace(/\b(?:and\s+)?(?:add|put|send|include)\s+(?:all\s+|its\s+|the\s+)?(?:ingredients(?:\s+to\s+(?:my\s+)?(?:grocery|groceries|shopping)(?:\s+list)?)?|(?:to\s+)?(?:my\s+)?(?:grocery|groceries|shopping)(?:\s+list)?)\b.*$/i, "")
+      .replace(/\b(?:to\s+)?(?:my\s+)?(?:grocery|groceries|shopping)(?:\s+list)?\b/gi, "")
+      .replace(/\b(?:please\s+)?(?:give\s+me|show\s+me|show|get|find|plan|cook|make|share|send)\b/gi, "")
+      .replace(/\b(?:a|an|the|for|recipe|of|how\s+to|ingredients|its|with\s+grocery)\b/gi, "")
+      .replace(/\b(?:breakfast|lunch|dinner|snack)\b/gi, "")
+      .replace(/\b(?:today|tonight|tomorrow|yesterday|this\s+week|next\s+week|on|this|next|monday|tuesday|wednesday|thursday|friday|saturday|sunday|mon|tue|tues|wed|thu|thurs|fri|sat|sun)\b/gi, "")
+      .replace(/\b\d{1,2}(?:st|nd|rd|th)?\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\b/gi, "")
+      .replace(/\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\s+\d{1,2}(?:st|nd|rd|th)?\b/gi, "")
+      .replace(/\band\s*$/i, "")
+      .replace(/\s+/g, " ")
+      .trim();
+
+    if (!dish || dish.length < 2) return null;
+    dish = dish
+      .split(/\s+/)
+      .map((w) => (w ? w[0].toUpperCase() + w.slice(1).toLowerCase() : ""))
+      .join(" ");
+
+    return {
+      dishName: dish,
+      mealType: mealType || "dinner",
+      wantsMeal,
+      dateStr: dInfo.isExplicitDate ? dInfo.dateStr : context.today,
+      dateLabel: dInfo.isExplicitDate ? dInfo.label : "Today",
+      wantsGrocery: true,
+    };
+  };
+
+  const compound = parseCompoundRecipeRequest(rawText);
+  if (compound) {
+    const rec = await getRecipeForDish(compound.dishName, 2, { userId: contextData.userId || null });
+    const cleanIngredients = Array.isArray(rec?.ingredients)
+      ? rec.ingredients
+          .filter((i) => i && i.name && i.name.trim().length > 1)
+          .map((i) => {
+            const qty = [i.quantity, i.unit].filter(Boolean).join(" ").trim();
+            return qty ? `${i.name.trim()} (${qty})` : i.name.trim();
+          })
+      : [];
+
+    const actions = [];
+    if (compound.wantsMeal) {
+      actions.push({
+        type: "CREATE_MEAL",
+        entities: {
+          mealName: rec?.dishName || compound.dishName,
+          mealType: compound.mealType,
+          dateStr: compound.dateStr,
+          day: getWeekdayName(compound.dateStr),
+          servings: rec?.servings || 2,
+          ingredients: rec?.ingredients || [],
+        },
+      });
+    }
+    if (cleanIngredients.length > 0) {
+      actions.push({
+        type: "CREATE_GROCERY",
+        entities: {
+          items: cleanIngredients,
+          bucketLabel: "This Week",
+          listType: "weekly",
+        },
+      });
+    }
+
+    const intro =
+      rec && rec.ingredients?.length > 0
+        ? `Here is the recipe for ${rec.dishName} (${rec.cuisine}${rec.isApprox ? " · approx" : ""}). Review and confirm below to ${compound.wantsMeal ? `save ${compound.mealType} for ${compound.dateLabel} and ` : ""}add ${cleanIngredients.length} ingredients to your grocery list:`
+        : rec?.note || `I couldn't find a saved recipe for "${compound.dishName}" yet. You can still confirm the meal or add ingredients manually.`;
+
+    return {
+      source: rec?.source || "recipe_cache",
+      replyText: intro,
+      intentType: actions.length > 0 ? "brain_dump" : "query",
+      requiresConfirmation: actions.length > 0,
+      confirmationPrompt: actions.length > 0 ? "Review the items below and tap Confirm to save:" : null,
+      recipe: rec && rec.ingredients?.length > 0 ? rec : null,
+      actions,
+    };
   }
 
   // First check direct recipe requests BEFORE any fallback or greeting!

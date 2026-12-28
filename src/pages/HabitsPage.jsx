@@ -214,6 +214,8 @@ export default function HabitsPage() {
   };
 
   const toggleHabitDay = (habitId, dateStr) => {
+    // Block future day completions — progress & streaks only count today and past days
+    if (!dateStr || dateStr > todayStr) return;
     const alreadyDone = completions.some(
       (c) => c.habitId === habitId && c.date === dateStr && c.completed
     );
@@ -427,8 +429,9 @@ export default function HabitsPage() {
                         {weekDates.map((d) => {
                           const dateStr = formatLocalDate(d);
                           const isToday = dateStr === todayStr;
+                          const isFuture = dateStr > todayStr;
                           const isDone = completions.some(
-                            (c) => c.habitId === habit.id && c.date === dateStr && c.completed
+                            (c) => c.habitId === habitId && c.date === dateStr && c.completed
                           );
 
                           return (
@@ -440,15 +443,22 @@ export default function HabitsPage() {
                             >
                               <button
                                 type="button"
-                                onClick={() => toggleHabitDay(habit.id, dateStr)}
-                                className={`w-6 h-6 mx-auto rounded-lg flex items-center justify-center text-xs font-bold transition-all cursor-pointer ${
-                                  isDone
-                                    ? "bg-emerald-500 text-white shadow-2xs hover:bg-emerald-600 active:scale-95"
-                                    : "border border-slate-300 dark:border-slate-700 text-transparent hover:border-indigo-500 dark:hover:border-indigo-400 hover:bg-indigo-50/30"
+                                disabled={isFuture}
+                                aria-disabled={isFuture}
+                                title={isFuture ? "Cannot complete future days" : undefined}
+                                onClick={() => {
+                                  if (!isFuture) toggleHabitDay(habit.id, dateStr);
+                                }}
+                                className={`w-6 h-6 mx-auto rounded-lg flex items-center justify-center text-xs font-bold transition-all ${
+                                  isFuture
+                                    ? "border border-dashed border-slate-200 dark:border-slate-800 text-transparent opacity-40 cursor-not-allowed"
+                                    : isDone
+                                    ? "bg-emerald-500 text-white shadow-2xs hover:bg-emerald-600 active:scale-95 cursor-pointer"
+                                    : "border border-slate-300 dark:border-slate-700 text-transparent hover:border-indigo-500 dark:hover:border-indigo-400 hover:bg-indigo-50/30 cursor-pointer"
                                 }`}
-                                aria-label={`Toggle ${habit.name} for ${dateStr}`}
+                                aria-label={`${isFuture ? "Future day locked:" : "Toggle"} ${habit.name} for ${dateStr}`}
                               >
-                                {isDone ? <Check className="w-3.5 h-3.5 stroke-[3]" /> : ""}
+                                {isDone && !isFuture ? <Check className="w-3.5 h-3.5 stroke-[3]" /> : ""}
                               </button>
                             </td>
                           );
@@ -537,6 +547,7 @@ export default function HabitsPage() {
                       {weekDates.map((d, i) => {
                         const dateStr = formatLocalDate(d);
                         const isToday = dateStr === todayStr;
+                        const isFuture = dateStr > todayStr;
                         const isDone = completions.some(
                           (c) => c.habitId === habit.id && c.date === dateStr && c.completed
                         );
@@ -545,14 +556,21 @@ export default function HabitsPage() {
                           <button
                             key={dateStr}
                             type="button"
-                            onClick={() => toggleHabitDay(habit.id, dateStr)}
-                            aria-label={`${habit.name} on ${WEEK_DAYS_SHORT[i]} ${d.getDate()}${isDone ? " completed" : ""}`}
-                            className={`flex min-h-[44px] flex-col items-center justify-center py-1 rounded-lg text-center transition cursor-pointer ${
-                              isDone
-                                ? "bg-emerald-600 text-white shadow-2xs font-bold"
+                            disabled={isFuture}
+                            aria-disabled={isFuture}
+                            title={isFuture ? "Cannot complete future days" : undefined}
+                            onClick={() => {
+                              if (!isFuture) toggleHabitDay(habit.id, dateStr);
+                            }}
+                            aria-label={`${habit.name} on ${WEEK_DAYS_SHORT[i]} ${d.getDate()}${isFuture ? " locked (future day)" : isDone ? " completed" : ""}`}
+                            className={`flex min-h-[44px] flex-col items-center justify-center py-1 rounded-lg text-center transition ${
+                              isFuture
+                                ? "bg-slate-100/60 dark:bg-[#16161d] border border-dashed border-slate-200 dark:border-slate-800 text-slate-400 dark:text-slate-600 opacity-50 cursor-not-allowed"
+                                : isDone
+                                ? "bg-emerald-600 text-white shadow-2xs font-bold cursor-pointer"
                                 : isToday
-                                ? "border-2 border-[#703ceb] bg-[#703ceb]/10 text-[#703ceb] dark:text-[#c5aefa] font-bold"
-                                : "bg-white dark:bg-[#1f1f2a] border border-slate-200/80 dark:border-slate-700 text-slate-600 dark:text-slate-300"
+                                ? "border-2 border-[#703ceb] bg-[#703ceb]/10 text-[#703ceb] dark:text-[#c5aefa] font-bold cursor-pointer"
+                                : "bg-white dark:bg-[#1f1f2a] border border-slate-200/80 dark:border-slate-700 text-slate-600 dark:text-slate-300 cursor-pointer"
                             } ${popKey === `${habit.id}-${dateStr}` ? "animate-check-pop" : ""}`}
                           >
                             <span className="text-[10px] leading-none font-bold">
