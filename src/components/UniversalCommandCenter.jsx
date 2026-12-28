@@ -153,28 +153,33 @@ export default function UniversalCommandCenter({ compact = false, onSaveSuccess 
     toggleListening();
   };
 
-  // Duplicate & meal overwrite detectors for confirm card safety
+  // Duplicate & meal overwrite detectors for confirm card safety (ALL types: task, habit, grocery, expense, meal, note)
   const findSimilarExisting = (res) => {
     const e = res?.entities || {};
-    const norm = (s) => String(s || "").trim().toLowerCase();
+    const norm = (s) => String(s || "").trim().toLowerCase().replace(/\s+/g, " ");
     if (res.type === "task" && e.title) {
       const q = norm(e.title);
+      const qDate = String(e.dueDate || "").slice(0, 10);
       const safeTasks = Array.isArray(tasks) ? tasks : [];
-      const hit = safeTasks.find(
-        (t) =>
-          t &&
-          !t.completed &&
-          (norm(t.title) === q || (q.length >= 4 && (norm(t.title).includes(q) || q.includes(norm(t.title)))))
-      );
+      const hit = safeTasks.find((t) => {
+        if (!t || t.completed) return false;
+        const tn = norm(t.title);
+        const tDate = String(t.dueDate || "").slice(0, 10);
+        const sameDateOrUndated = !qDate || !tDate || qDate === tDate;
+        return sameDateOrUndated && (tn === q || (q.length >= 4 && (tn.includes(q) || q.includes(tn))));
+      });
       return hit ? hit.title : null;
     }
     if (res.type === "habit" && e.action !== "complete" && (e.habitName || e.name)) {
       const q = norm(e.habitName || e.name);
+      const qFreq = norm(e.frequency || "daily");
       const allH = Array.isArray(habitsState?.habits) ? habitsState.habits : [];
       const hit = allH.find((h) => {
         if (!h) return false;
         const hn = norm(h.name);
-        return hn === q || (q.length >= 4 && (hn.includes(q) || q.includes(hn))) || (q.includes("water") && hn.includes("water"));
+        const hFreq = norm(h.frequency || "daily");
+        if (hn === q && hFreq === qFreq) return true;
+        return (q.length >= 4 && (hn === q || hn.includes(q) || q.includes(hn))) || (q === "drink water" && hn.includes("water"));
       });
       return hit ? hit.name : null;
     }
@@ -199,6 +204,26 @@ export default function UniversalCommandCenter({ compact = false, onSaveSuccess 
           String(x.date || "").slice(0, 10) === String(e.date || getToday()).slice(0, 10)
       );
       return hit ? `${hit.description || hit.title} (${formatMoney(hit.amount, hit.currency || currency)})` : null;
+    }
+    if (res.type === "note" && (e.heading || e.title)) {
+      const q = norm(e.heading || e.title);
+      const safeNotes = Array.isArray(notes) ? notes : [];
+      const hit = safeNotes.find((n) => n && norm(n.heading || n.title) === q);
+      return hit ? hit.heading || hit.title : null;
+    }
+    if (res.type === "meal" && (e.mealName || e.name)) {
+      const q = norm(e.mealName || e.name);
+      const qDate = String(e.dateStr || "").slice(0, 10);
+      const qType = norm(e.mealType || e.type || "dinner");
+      const safeMeals = Array.isArray(meals) ? meals : [];
+      const hit = safeMeals.find(
+        (m) =>
+          m &&
+          norm(m.name) === q &&
+          norm(m.type) === qType &&
+          (!qDate || String(m.dateStr || "").slice(0, 10) === qDate)
+      );
+      return hit ? `${hit.name} (${hit.day} ${hit.type})` : null;
     }
     return null;
   };

@@ -193,3 +193,52 @@ test("minor defects: clean expense title/category, preserve full habit name, kee
   const note = res.actions.find((a) => a.type === "CREATE_NOTE");
   assert.ok(note && note.entities.heading === "Call landlord" && note.entities.description === "", `Note duplicated heading into description: ${JSON.stringify(note?.entities)}`);
 });
+
+test("expense boundary lock: buy milk tomorrow, I paid AED32 taxi & Remind call bank, I paid AED20 taxi", async () => {
+  const r1 = await processSamQuery({ message: "buy milk tomorrow, I paid AED32 taxi", contextData: ctx });
+  assert.equal(r1.actions.length, 2, `Got ${JSON.stringify(r1.actions)}`);
+  assert.equal(r1.actions[0].type, "CREATE_GROCERY");
+  assert.equal(r1.actions[0].entities.date, "2026-12-29");
+  assert.equal(r1.actions[1].type, "CREATE_EXPENSE");
+  assert.equal(r1.actions[1].entities.title, "Taxi");
+  assert.equal(r1.actions[1].entities.amount, 32);
+  assert.equal(r1.actions[1].entities.category, "Transport");
+  assert.equal(r1.actions[1].entities.date, "2026-12-28");
+
+  const r2 = await processSamQuery({ message: "Remind call bank, I paid AED20 taxi", contextData: ctx });
+  assert.equal(r2.actions.length, 2, `Got ${JSON.stringify(r2.actions)}`);
+  assert.equal(r2.actions[0].type, "CREATE_TASK");
+  assert.match(r2.actions[0].entities.title, /call bank/i);
+  assert.equal(r2.actions[1].type, "CREATE_EXPENSE");
+  assert.equal(r2.actions[1].entities.title, "Taxi");
+  assert.equal(r2.actions[1].entities.amount, 20);
+  assert.equal(r2.actions[1].entities.category, "Transport");
+});
+
+test("expense clause boundary holds across ALL 8 positions in an 8-intent shuffle", async () => {
+  const expenseClause = "I paid AED32 taxi";
+  const others = [
+    "buy milk tomorrow",
+    "add note call landlord",
+    "Book dentist Friday 10",
+    "cook biryani Sunday lunch",
+    "track ZZ ember yoga every morning",
+    "need soap",
+    "remind call bank tomorrow 11",
+  ];
+
+  for (let pos = 0; pos < 8; pos += 1) {
+    const ordered = [...others];
+    ordered.splice(pos, 0, expenseClause);
+    const msg = ordered.join(", ");
+    const res = await processSamQuery({ message: msg, contextData: ctx });
+    assert.equal(res.actions.length, 8, `Pos ${pos + 1} expected 8 actions, got ${res.actions.length}: ${JSON.stringify(res.actions.map((a) => a.type))}`);
+
+    const exp = res.actions[pos];
+    assert.equal(exp.type, "CREATE_EXPENSE", `Pos ${pos + 1} expense shifted`);
+    assert.equal(exp.entities.title, "Taxi", `Pos ${pos + 1} title leaked: "${exp.entities.title}"`);
+    assert.equal(exp.entities.amount, 32);
+    assert.equal(exp.entities.category, "Transport", `Pos ${pos + 1} category leaked: "${exp.entities.category}"`);
+    assert.equal(exp.entities.date, "2026-12-28", `Pos ${pos + 1} date leaked: "${exp.entities.date}"`);
+  }
+});

@@ -330,11 +330,13 @@ const splitCommaTaskList = (text = "") => {
     .map((s) => s.trim().replace(/[.!]+$/, "").trim())
     .filter(Boolean);
 
-  // 2. Split comma-separated clauses when next clause begins with an intent verb/noun
-  //    (handles ", add ...", ", and add ...", "doctor, buy milk, and call parents")
+  // 2. Split comma-separated clauses when next clause begins with optional connector/subject/filler + intent verb/noun
+  //    (handles ", I paid AED32 taxi", ", and add ...", ", we need ...", ", please book ...", "doctor, buy milk, and call parents")
+  const OPTIONAL_CLAUSE_PREFIX =
+    "(?:(?:and|also|then|plus)\\s+)?(?:(?:i|we|you|please|just|don'?t\\s+forget\\s+to|make\\s+sure\\s+to)\\s+)?";
   const expanded = [];
   const commaActionRegex = new RegExp(
-    `\\s*,\\s*(?:and\\s+)?(?=${MULTI_TASK_ACTION_LOOKAHEAD})`,
+    `\\s*,\\s*(?=${OPTIONAL_CLAUSE_PREFIX}${MULTI_TASK_ACTION_LOOKAHEAD})`,
     "i"
   );
   for (const part of parts) {
@@ -344,14 +346,14 @@ const splitCommaTaskList = (text = "") => {
     }
     const sub = part
       .split(commaActionRegex)
-      .map((s) => s.replace(/^and\s+/i, "").trim())
+      .map((s) => s.replace(/^(?:and|plus)\s+/i, "").trim())
       .filter(Boolean);
     expanded.push(...sub);
   }
 
-  // 3. Handle plain "X and Y" when both sides look like distinct actions
+  // 3. Handle plain "X and Y" when both sides look like distinct actions (also allowing "I/we/please" after "and")
   const finalClauses = [];
-  const actionStartRegex = new RegExp(`^${MULTI_TASK_ACTION_LOOKAHEAD}`, "i");
+  const actionStartRegex = new RegExp(`^${OPTIONAL_CLAUSE_PREFIX}${MULTI_TASK_ACTION_LOOKAHEAD}`, "i");
   for (const clause of expanded) {
     if (isPureGroceryItemList(clause) || isSingleCompoundRecipeAndIngredients(clause)) {
       finalClauses.push(clause);
@@ -997,10 +999,15 @@ export const parseSingleCommand = (text = "", contextData = {}, convContext = nu
     const amount = parseAmount(trimmed) || 0;
     const detectedCurrency = parseCurrencyCode(trimmed, contextData?.currency || "AED");
     const category = inferExpenseCategory(trimmed);
-    let merchant = trimmed
-      .replace(/\b(please|just|i|my|me|add|an?|new|log|record|create|spent|paid|bought|expense|cost\s+me|at|for|on|today|tomorrow|yesterday|tonight)\b/gi, "")
+    // Defensive clause-boundary lock: never pull text from before a comma inside expense title
+    const expenseClause = trimmed.includes(",")
+      ? (trimmed.split(",").find((seg) => /\b(spent|paid|expense|log|cost)\b/i.test(seg) || CURRENCY_TOKEN_REGEX.test(seg)) || trimmed).trim()
+      : trimmed;
+    let merchant = expenseClause
+      .replace(/\b(please|just|i|we|my|me|add|an?|new|log|record|create|spent|paid|bought|expense|cost\s+me|at|for|on|today|tomorrow|yesterday|tonight)\b/gi, "")
       .replace(new RegExp(CURRENCY_TOKEN_REGEX.source, "gi"), "")
       .replace(/\d+(?:\.\d+)?/g, "")
+      .replace(/[,;]+/g, " ")
       .replace(/\s+/g, " ")
       .trim();
     if (!merchant || merchant.length < 2) {
