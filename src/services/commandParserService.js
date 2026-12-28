@@ -913,9 +913,20 @@ export const parseSingleCommand = (text = "", contextData = {}, convContext = nu
     !isQuestionPattern &&
     /^(?:(?:please\s+)?(?:add|create|new|make|take|save)\s+(?:a\s+|an\s+|new\s+)?)?(?:note|remember(?:\s+that)?|write\s+down):?\s+\S/i.test(trimmed);
   if (isPriorityNote) {
-    let heading = trimmed
+    let rawBody = trimmed
       .replace(/^(?:(?:please\s+)?(?:add|create|new|make|take|save)\s+(?:a\s+|an\s+|new\s+)?)?(?:note|remember(?:\s+that)?|write\s+down):?\s+/i, "")
       .trim();
+    let heading = rawBody;
+    let description = "";
+    const colonIdx = rawBody.indexOf(":");
+    const newlineIdx = rawBody.indexOf("\n");
+    if (newlineIdx !== -1) {
+      heading = rawBody.slice(0, newlineIdx).trim();
+      description = rawBody.slice(newlineIdx + 1).trim();
+    } else if (colonIdx > 0 && colonIdx < 60 && rawBody.slice(colonIdx + 1).trim()) {
+      heading = rawBody.slice(0, colonIdx).trim();
+      description = rawBody.slice(colonIdx + 1).trim();
+    }
     heading = heading ? heading.charAt(0).toUpperCase() + heading.slice(1) : "Note";
 
     console.log("[CommandCenter Router]", { input: trimmed, topIntent: "CREATE", entity: "NOTE", actionOrQuery: "ACTION", confidence: 0.94, finalRoute: "createNote" });
@@ -925,7 +936,7 @@ export const parseSingleCommand = (text = "", contextData = {}, convContext = nu
       confidence: 0.94,
       entities: {
         heading,
-        description: heading,
+        description,
       },
     };
   }
@@ -987,7 +998,7 @@ export const parseSingleCommand = (text = "", contextData = {}, convContext = nu
     const detectedCurrency = parseCurrencyCode(trimmed, contextData?.currency || "AED");
     const category = inferExpenseCategory(trimmed);
     let merchant = trimmed
-      .replace(/\b(please|add|an?|new|log|record|create|i\s+spent|spent|paid|expense|cost\s+me|at|for|on|today|tomorrow|yesterday|tonight)\b/gi, "")
+      .replace(/\b(please|just|i|my|me|add|an?|new|log|record|create|spent|paid|bought|expense|cost\s+me|at|for|on|today|tomorrow|yesterday|tonight)\b/gi, "")
       .replace(new RegExp(CURRENCY_TOKEN_REGEX.source, "gi"), "")
       .replace(/\d+(?:\.\d+)?/g, "")
       .replace(/\s+/g, " ")
@@ -1087,8 +1098,10 @@ export const parseSingleCommand = (text = "", contextData = {}, convContext = nu
       confidence: 0.92,
       entities: {
         items: items.length > 0 ? items : [cleanListText || "Grocery Item"],
-        bucketLabel: "This Week",
+        bucketLabel: dateInfo.isExplicitDate ? `This Week (${dateInfo.label})` : "This Week",
         listType: "weekly",
+        date: dateInfo.isExplicitDate ? dateInfo.dateStr : null,
+        dateLabel: dateInfo.isExplicitDate ? dateInfo.label : "",
       },
     };
   }
@@ -1128,19 +1141,36 @@ export const parseSingleCommand = (text = "", contextData = {}, convContext = nu
       .replace(/\s+/g, " ")
       .trim();
 
-    if (/\bwater\b/i.test(lower) || /\bdrink\s+\d+\s*(?:l|ml|liters?|litres?|glasses?|cups?)\b/i.test(lower)) habitName = "Drink Water";
-    else if (/\bwalk(ed|ing)?\b/i.test(lower) && !isExplicitCreate) habitName = "Walk";
+    const wordCount = habitName ? habitName.split(/\s+/).filter(Boolean).length : 0;
+    const keepCustomMultiWord = wordCount >= 2;
+
+    if (/\bwater\b/i.test(lower) || /\bdrink\s+\d+\s*(?:l|ml|liters?|litres?|glasses?|cups?)\b/i.test(lower)) {
+      habitName = keepCustomMultiWord && !/^(drink\s+water|water)$/i.test(habitName)
+        ? habitName
+            .split(/\s+/)
+            .map((w) => (w === w.toUpperCase() && w.length >= 2 ? w : w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()))
+            .join(" ")
+        : "Drink Water";
+    } else if (!habitName) {
+      habitName = "Daily Habit";
+    } else if (keepCustomMultiWord || isExplicitCreate) {
+      habitName = habitName
+        .split(/\s+/)
+        .map((w) => (w === w.toUpperCase() && w.length >= 2 ? w : w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()))
+        .join(" ");
+    } else if (/\bwalk(ed|ing)?\b/i.test(lower)) habitName = "Walk";
     else if (/\bexercise\b/i.test(lower)) habitName = "Exercise";
-    else if (/\bworkout|gym\b/i.test(lower) && !isExplicitCreate) habitName = "Workout";
-    else if (/\byoga\b/i.test(lower) && !isExplicitCreate) habitName = "Yoga";
+    else if (/\bworkout|gym\b/i.test(lower)) habitName = "Workout";
+    else if (/\byoga\b/i.test(lower)) habitName = "Yoga";
     else if (/\bread\b/i.test(lower) && !/\breading\b/i.test(lower)) habitName = "Read";
     else if (/\breading\b/i.test(lower)) habitName = "Reading";
-    else if (/\bmeditat(e|ed|ing|ion)\b/i.test(lower) && !isExplicitCreate) habitName = "Meditation";
-    else if (!habitName) habitName = "Daily Habit";
-    else habitName = habitName
-      .split(/\s+/)
-      .map((w) => (w === w.toUpperCase() && w.length >= 2 ? w : w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()))
-      .join(" ");
+    else if (/\bmeditat(e|ed|ing|ion)\b/i.test(lower)) habitName = "Meditation";
+    else {
+      habitName = habitName
+        .split(/\s+/)
+        .map((w) => (w === w.toUpperCase() && w.length >= 2 ? w : w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()))
+        .join(" ");
+    }
 
     const existingHabits = Array.isArray(contextData.habits) ? contextData.habits : [];
     const isCompletePhrase = /\b(mark|complete|completed|done|check\s+off|finish|finished|did)\b/i.test(lower);

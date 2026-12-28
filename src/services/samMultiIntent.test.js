@@ -172,3 +172,24 @@ test("random order: expense first, meal second, unseen grocery, habit last", asy
   assert.equal(res.actions[0].entities.amount, 42);
   assert.equal(res.actions[0].entities.category, "Food & Dining");
 });
+
+test("minor defects: clean expense title/category, preserve full habit name, keep grocery date, no duplicate note body", async () => {
+  const input =
+    "I paid AED25 ZZ ember taxi, track ZZ ember yoga every morning, buy milk tomorrow, add note call landlord";
+  const res = await processSamQuery({ message: input, contextData: ctx });
+  assert.equal(res.actions.length, 4, `Got ${JSON.stringify(res.actions)}`);
+
+  const exp = res.actions.find((a) => a.type === "CREATE_EXPENSE");
+  assert.ok(exp, "Expected expense");
+  assert.equal(/\bI\b/.test(exp.entities.title), false, `Expense title still has leading I: "${exp.entities.title}"`);
+  assert.equal(exp.entities.category, "Transport", `Expected Transport, got ${exp.entities.category}`);
+
+  const habit = res.actions.find((a) => a.type === "CREATE_HABIT");
+  assert.ok(habit && /ZZ/i.test(habit.entities.habitName) && /yoga/i.test(habit.entities.habitName), `Habit lost custom name: ${JSON.stringify(habit?.entities)}`);
+
+  const groc = res.actions.find((a) => a.type === "CREATE_GROCERY");
+  assert.ok(groc && groc.entities.date === "2026-12-29" && groc.entities.dateLabel === "Tomorrow", `Grocery dropped tomorrow date: ${JSON.stringify(groc?.entities)}`);
+
+  const note = res.actions.find((a) => a.type === "CREATE_NOTE");
+  assert.ok(note && note.entities.heading === "Call landlord" && note.entities.description === "", `Note duplicated heading into description: ${JSON.stringify(note?.entities)}`);
+});

@@ -33,7 +33,7 @@ import {
   clearSamChat,
 } from "../services/samChatService";
 import { addTaskFirestore, deleteTaskFirestore, toggleTaskFirestore } from "../redux/tasksSlice";
-import { addExpenseFirestore, deleteExpenseFirestore } from "../redux/expensesSlice";
+import { addExpenseFirestore, deleteExpenseFirestore, EXPENSE_CATEGORIES, INCOME_CATEGORIES, normalizeExpenseCategory } from "../redux/expensesSlice";
 import { addItemFirestore, deleteItemFirestore } from "../redux/grocerySlice";
 import { addMealFirestore, updateMealFirestore, deleteMealFirestore } from "../redux/mealsSlice";
 import { addHabitFirestore, updateHabitFirestore, toggleHabitCompletion, deleteHabitFirestore } from "../redux/habitsSlice";
@@ -1268,13 +1268,13 @@ export default function UniversalCommandCenter({ compact = false, onSaveSuccess 
                               className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-bold uppercase text-slate-900 dark:border-slate-700 dark:bg-[#121218] dark:text-white"
                             />
                             <select
-                              value={entities.category || "Other"}
+                              value={normalizeExpenseCategory(entities.category || "Other", entities.type || "expense")}
                               onChange={(e) => updateActionEntity(index, { category: e.target.value })}
                               aria-label="Expense category"
                               className="rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-slate-900 dark:border-slate-700 dark:bg-[#121218] dark:text-white"
                             >
-                              {["Groceries", "Dining Out", "Transportation", "Utilities", "Shopping", "Healthcare", "Entertainment", "Salary", "Other"].map((c) => (
-                                <option key={c} value={c}>{c}</option>
+                              {(entities.type === "income" ? INCOME_CATEGORIES : EXPENSE_CATEGORIES).map((c) => (
+                                <option key={c.id} value={c.id}>{c.label}</option>
                               ))}
                             </select>
                             <input
@@ -1484,6 +1484,15 @@ export default function UniversalCommandCenter({ compact = false, onSaveSuccess 
                               placeholder="Items (comma-separated)"
                               className="col-span-2 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-semibold text-slate-900 dark:border-slate-700 dark:bg-[#121218] dark:text-white"
                             />
+                            {entities.date && (
+                              <input
+                                type="date"
+                                value={String(entities.date).slice(0, 10)}
+                                onChange={(e) => updateActionEntity(index, { date: e.target.value })}
+                                aria-label="Grocery target date"
+                                className="col-span-2 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-slate-900 dark:border-slate-700 dark:bg-[#121218] dark:text-white"
+                              />
+                            )}
                           </div>
                         )}
 
