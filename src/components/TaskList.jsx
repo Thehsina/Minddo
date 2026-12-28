@@ -1,5 +1,5 @@
 // src/components/TaskList.jsx
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import { useDispatch } from "react-redux";
 import {
   addTaskFirestore,
@@ -114,6 +114,18 @@ export default function TaskList({ tasks }) {
   const [focusTask, setFocusTask] = useState(null);
   const [popId, setPopId] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
+  const [taskToast, setTaskToast] = useState(null);
+  const toastTimerRef = useRef(null);
+
+  const showTaskToast = (message, undoTask = null) => {
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    setTaskToast({ message, undoTask });
+    toastTimerRef.current = setTimeout(() => setTaskToast(null), undoTask ? 5000 : 3000);
+  };
+
+  useEffect(() => () => {
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+  }, []);
 
   useEffect(() => {
     const onQuickAdd = () => openInfo(createEmptyDraft());
@@ -126,6 +138,9 @@ export default function TaskList({ tasks }) {
       triggerHaptic([12, 20, 12]);
       setPopId(task.id);
       setTimeout(() => setPopId(null), 320);
+      showTaskToast(`Completed "${task.title}"`);
+    } else {
+      showTaskToast(`Marked "${task.title}" active`);
     }
     dispatch(toggleTaskFirestore(task));
   };
@@ -278,8 +293,10 @@ export default function TaskList({ tasks }) {
     try {
       if (!infoTask.id || infoTask.id === "new") {
         await dispatch(addTaskFirestore(cleaned));
+        showTaskToast(`Added task "${cleaned.title}"`);
       } else {
         await dispatch(updateTaskFirestore({ id: infoTask.id, ...cleaned }));
+        showTaskToast(`Updated "${cleaned.title}"`);
       }
       closeInfo();
     } catch (err) {
@@ -461,8 +478,10 @@ export default function TaskList({ tasks }) {
               <button
                 type="button"
                 onClick={() => {
+                  const snapshot = { ...deleteTarget };
                   dispatch(deleteTaskFirestore(deleteTarget.id));
                   setDeleteTarget(null);
+                  showTaskToast(`Deleted "${snapshot.title}"`, snapshot);
                 }}
                 className="min-h-[44px] rounded-xl bg-rose-600 px-4 text-xs font-bold text-white hover:bg-rose-700 cursor-pointer"
               >
@@ -470,6 +489,30 @@ export default function TaskList({ tasks }) {
               </button>
             </div>
           </div>
+        </div>
+      )}
+
+      {taskToast && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-24 lg:bottom-6 left-1/2 -translate-x-1/2 z-40 flex items-center gap-3 rounded-2xl bg-slate-900 text-white px-4 py-2.5 text-xs font-semibold shadow-xl border border-slate-700/80 max-w-[calc(100vw-32px)]"
+        >
+          <span className="truncate">{taskToast.message}</span>
+          {taskToast.undoTask && (
+            <button
+              type="button"
+              onClick={() => {
+                const restore = taskToast.undoTask;
+                setTaskToast(null);
+                dispatch(addTaskFirestore(restore));
+                showTaskToast(`Restored "${restore.title}"`);
+              }}
+              className="shrink-0 rounded-lg bg-[#703ceb] px-2.5 py-1 text-[11px] font-bold text-white hover:bg-[#5f2fd0] cursor-pointer"
+            >
+              Undo
+            </button>
+          )}
         </div>
       )}
 

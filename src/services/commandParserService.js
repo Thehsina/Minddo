@@ -1,4 +1,4 @@
-import { formatDue, isSameCalendarDate, formatTaskTime } from "../utils/dateUtils";
+import { isSameCalendarDate, formatTaskTime, getWeekdayName } from "../utils/dateUtils";
 
 // Helper date parsing
 const addDays = (date, days) => {
@@ -1050,12 +1050,28 @@ export const parseSingleCommand = (text = "", contextData = {}, convContext = nu
     else if (!habitName) habitName = "Daily Habit";
     else habitName = toTitleCase(habitName);
 
-    const existingHabits = contextData.habits || [];
-    const matched = !isExplicitCreate && !/\b(daily|every\s+day|everyday|weekly)\b/i.test(lower) && !target
+    const existingHabits = Array.isArray(contextData.habits) ? contextData.habits : [];
+    const isCompletePhrase = /\b(mark|complete|completed|done|check\s+off|finish|finished|did)\b/i.test(lower);
+    const todayBase = contextData.today || new Date().toISOString().slice(0, 10);
+    const matched = !isExplicitCreate && (!/\b(daily|every\s+day|everyday|weekly)\b/i.test(lower) || isCompletePhrase)
       ? existingHabits.find(
-          (h) => (h.name || "").toLowerCase() === habitName.toLowerCase()
+          (h) =>
+            h &&
+            ((h.name || "").toLowerCase() === habitName.toLowerCase() ||
+              lower.includes(String(h.name || "").toLowerCase()))
         )
       : null;
+
+    // Never allow completing a habit on a future date (and never turn it into a new habit!)
+    if (isCompletePhrase && dateInfo.isExplicitDate && dateInfo.dateStr > todayBase) {
+      return {
+        type: "query",
+        intent: "HABIT_FUTURE_BLOCKED",
+        confidence: 0.96,
+        answer: `Future days cannot be marked complete yet (${dateInfo.label}). You can only complete habits for today or past days.`,
+        entities: { habitName: matched ? matched.name : habitName, date: dateInfo.dateStr },
+      };
+    }
 
     const category = /\b(water|walk|workout|gym|exercise|run|sleep|meditat|stretch|yoga|vitamins)\b/i.test(lower)
       ? "Health"

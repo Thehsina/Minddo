@@ -412,6 +412,24 @@ export async function processSamQuery({ message, chatHistory = [], contextData =
     }
   }
 
+  // Guard: never allow completing a habit on a future date via Sam (and never create a new habit from it!)
+  if (/\b(mark|complete|completed|done|check\s+off|finish|finished)\b/i.test(rawText) && /\b(tomorrow|next\s+\w+|in\s+\d+\s+days?)\b/i.test(rawText)) {
+    const dCheck = parseNaturalDate(rawText, null, context.today);
+    const matchesHabit = (context.habits || []).some(
+      (h) => h && h.name && rawText.toLowerCase().includes(String(h.name).toLowerCase())
+    );
+    if (dCheck.isExplicitDate && dCheck.dateStr > context.today && (matchesHabit || /\bhabit\b/i.test(rawText))) {
+      return {
+        source: "local",
+        replyText: `Future days cannot be marked complete yet (${dCheck.label}). You can complete habits for today or past days only.`,
+        intentType: "query",
+        requiresConfirmation: false,
+        confirmationPrompt: null,
+        actions: [],
+      };
+    }
+  }
+
   // Compound recipe + optional meal plan + optional grocery list request
   // Handles:
   //   "Give me a chicken pasta recipe for dinner tomorrow and add its ingredients to my grocery list"
@@ -436,7 +454,7 @@ export async function processSamQuery({ message, chatHistory = [], contextData =
     let dish = raw
       .replace(/\b(?:and\s+)?(?:add|put|send|include)\s+(?:all\s+|its\s+|the\s+)?(?:ingredients(?:\s+to\s+(?:my\s+)?(?:grocery|groceries|shopping)(?:\s+list)?)?|(?:to\s+)?(?:my\s+)?(?:grocery|groceries|shopping)(?:\s+list)?)\b.*$/i, "")
       .replace(/\b(?:to\s+)?(?:my\s+)?(?:grocery|groceries|shopping)(?:\s+list)?\b/gi, "")
-      .replace(/\b(?:please\s+)?(?:give\s+me|show\s+me|show|get|find|plan|cook|make|share|send)\b/gi, "")
+      .replace(/\b(?:please\s+)?(?:give\s+me|show\s+me|show|get|find|plan|cook|make|add|create|log|put|share|send)\b/gi, "")
       .replace(/\b(?:a|an|the|for|recipe|of|how\s+to|ingredients|its|with\s+grocery)\b/gi, "")
       .replace(/\b(?:breakfast|lunch|dinner|snack)\b/gi, "")
       .replace(/\b(?:today|tonight|tomorrow|yesterday|this\s+week|next\s+week|on|this|next|monday|tuesday|wednesday|thursday|friday|saturday|sunday|mon|tue|tues|wed|thu|thurs|fri|sat|sun)\b/gi, "")
@@ -518,7 +536,11 @@ export async function processSamQuery({ message, chatHistory = [], contextData =
   // First check direct recipe requests BEFORE any fallback or greeting!
   // Supports: "recipe for X", "X recipe", "give me X recipe", "show pasta recipe", "how to make X", "ingredients for X", "cook X"
   const extractDirectRecipeDish = (text = "") => {
-    const cleaned = String(text || "").trim().replace(/[?!.]+$/g, "").trim();
+    const cleaned = String(text || "")
+      .trim()
+      .replace(/[?!.]+$/g, "")
+      .replace(/^(?:please\s+)?(?:add|create|log|put)\s+/i, "")
+      .trim();
     if (!cleaned) return null;
     // Pattern A: "give me/show/get recipe for X" or "recipe for/of X"
     let m = cleaned.match(/^(?:please\s+)?(?:give\s+me|show\s+me|show|get|find|what(?:'s|\s+is)|share|send)?\s*(?:a|the|an)?\s*recipe\s+(?:for|of)\s+(.+)$/i);

@@ -5,7 +5,7 @@
  */
 
 import { STORAGE_KEYS } from "../utils/notifications";
-import { isSameCalendarDate, formatTaskTime, parseTaskDate } from "../utils/dateUtils";
+import { isSameCalendarDate, formatTaskTime, parseTaskDate, getStartOfWeek } from "../utils/dateUtils";
 
 export const safeReadLocalStorage = (key, fallback = []) => {
   try {

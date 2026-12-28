@@ -8,6 +8,7 @@ import {
 } from "../redux/notesSlice";
 import { Edit2, Trash2, Plus, X, Check, ImageIcon, FileText, Paperclip, Notebook, Search } from "lucide-react";
 import { normalizeAttachments, readFileAsDataUrl, getAttachmentLabel } from "../utils/noteAttachments";
+import { renderSamText, stripMarkdownMarkers } from "../utils/renderMarkdown";
 import EmptyState from "./EmptyState";
 import PullToRefresh from "./PullToRefresh";
 import { useLocale } from "../LocaleContext";
@@ -396,8 +397,8 @@ export default function Notes() {
                     <h3 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white truncate mt-2">
                       {n.heading || "Untitled"}
                     </h3>
-                    <p className="text-xs text-slate-600 dark:text-slate-400 mt-1.5 line-clamp-3 leading-relaxed font-medium">
-                      {n.description || "No description"}
+                    <p className="text-xs text-slate-600 dark:text-slate-400 mt-1.5 line-clamp-3 leading-relaxed font-medium whitespace-pre-line">
+                      {stripMarkdownMarkers(n.description || "No description")}
                     </p>
 
                     {/* Attachments preview */}
@@ -464,9 +465,9 @@ export default function Notes() {
             </div>
 
             <div className="flex-1 overflow-y-auto py-4 space-y-3">
-              <p className="text-sm font-medium text-slate-700 dark:text-slate-300 whitespace-pre-wrap leading-relaxed">
-                {normalizeNote(selectedNote).description || "No description."}
-              </p>
+              <div className="text-sm font-medium text-slate-700 dark:text-slate-200 leading-relaxed space-y-1">
+                {renderSamText(normalizeNote(selectedNote).description || "No description.")}
+              </div>
 
               {normalizeNote(selectedNote).attachments?.length > 0 && (
                 <div className="pt-3 border-t border-slate-100 dark:border-slate-800">

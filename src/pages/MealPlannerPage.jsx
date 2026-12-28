@@ -209,15 +209,6 @@ export default function MealPlannerPage() {
         setIngredientsList(formatted);
         setSuggestedForMealName(cleanDish);
         setSuggestionError("");
-        if (!notes.trim() && (res.cuisine || res.prepTime || res.caloriesApprox)) {
-          const parts = [
-            res.cuisine,
-            res.prepTime ? `Prep ${res.prepTime}` : "",
-            res.cookTime ? `Cook ${res.cookTime}` : "",
-            res.caloriesApprox ? `~${res.caloriesApprox} kcal` : "",
-          ].filter(Boolean);
-          if (parts.length > 0) setNotes(parts.join(" · "));
-        }
       } else {
         setIngredientsList([]);
         setSuggestionError(

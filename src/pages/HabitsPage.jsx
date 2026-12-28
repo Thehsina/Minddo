@@ -430,8 +430,8 @@ export default function HabitsPage() {
                           const dateStr = formatLocalDate(d);
                           const isToday = dateStr === todayStr;
                           const isFuture = dateStr > todayStr;
-                          const isDone = completions.some(
-                            (c) => c.habitId === habitId && c.date === dateStr && c.completed
+                          const isDone = (Array.isArray(completions) ? completions : []).some(
+                            (c) => c && c.habitId === habit.id && c.date === dateStr && c.completed
                           );
 
                           return (
