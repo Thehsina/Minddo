@@ -67,7 +67,7 @@ function handleSmartLocalPrompts(rawText, context) {
     }
     if (dueTodayAll.length > 0) {
       const doneNote = dueTodayDone.length > 0 ? ` (${dueTodayDone.length} done, ${dueTodayActive.length} left)` : "";
-      parts.push(`✅ Due today (${dueTodayAll.length}${doneNote}): ${dueTodayAll.slice(0, 5).map((t) => (t.completed ? `~~${t.title}~~` : t.title)).join(", ")}`);
+      parts.push(`✅ Due today (${dueTodayAll.length}${doneNote}): ${dueTodayAll.slice(0, 5).map((t) => (t.completed ? `${t.title} (done)` : t.title)).join(", ")}`);
     } else {
       parts.push("✅ Due today (0): No tasks strictly due today.");
     }

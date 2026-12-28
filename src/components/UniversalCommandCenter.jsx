@@ -40,7 +40,7 @@ import { addHabitFirestore, updateHabitFirestore, toggleHabitCompletion, deleteH
 import { addNoteFirestore, deleteNoteFirestore } from "../redux/notesSlice";
 import { createReminderRecord, addReminderRecord, addNotification, readReminders } from "../utils/notifications";
 import { isSameCalendarDate, getWeekdayName, getStartOfWeek, toZonedIsoString } from "../utils/dateUtils";
-import { renderInlineMarkdown } from "../utils/renderMarkdown";
+import { renderSamText } from "../utils/renderMarkdown";
 import { useLocale } from "../LocaleContext";
 import { useAuth } from "../AuthContext";
 import { getRecipeForDish } from "../services/recipeService";
@@ -967,7 +967,7 @@ export default function UniversalCommandCenter({ compact = false, onSaveSuccess 
                         : "bg-white text-slate-800 dark:bg-[#121215] dark:text-slate-100 border border-slate-200/80 dark:border-slate-800/80 rounded-tl-xs shadow-2xs"
                     }`}
                   >
-                    {renderInlineMarkdown(msg.text)}
+                    {isUser ? msg.text : renderSamText(msg.text)}
                   </div>
                   {!isUser && msg.recipe && Array.isArray(msg.recipe.ingredients) && msg.recipe.ingredients.length > 0 && (
                     <div className="mt-2 w-full rounded-2xl border border-teal-200/80 bg-white p-3.5 text-xs shadow-xs space-y-2.5 dark:border-teal-800/60 dark:bg-[#121215]">
@@ -1127,9 +1127,9 @@ export default function UniversalCommandCenter({ compact = false, onSaveSuccess 
                 </div>
 
                 {confirmationPromptText && (
-                  <p className="text-xs font-bold text-slate-800 dark:text-slate-200 bg-indigo-50/60 dark:bg-indigo-950/30 p-2.5 rounded-xl border border-indigo-100 dark:border-indigo-900/30">
-                    {confirmationPromptText}
-                  </p>
+                  <div className="text-xs font-bold text-slate-800 dark:text-slate-200 bg-indigo-50/60 dark:bg-indigo-950/30 p-2.5 rounded-xl border border-indigo-100 dark:border-indigo-900/30">
+                    {renderSamText(confirmationPromptText)}
+                  </div>
                 )}
 
                 <div className="space-y-2.5">
@@ -1644,7 +1644,7 @@ export default function UniversalCommandCenter({ compact = false, onSaveSuccess 
                   : "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900/40 dark:bg-emerald-950/30 dark:text-emerald-300"
               }`}
             >
-              <span className="truncate">{statusMessage.text}</span>
+              <span className="truncate">{renderSamText(statusMessage.text)}</span>
               <button type="button" onClick={() => setStatusMessage(null)} className="ml-2">
                 <X className="h-3.5 w-3.5" />
               </button>
